@@ -111,6 +111,14 @@
         padding: 0;
     }
 
+    /* Tailwind's preflight gives these ui-monospace, which the body font does not reach. */
+    code,
+    kbd,
+    samp,
+    pre {
+        font-family: var(--ds-font);
+    }
+
     body {
         font-family: var(--ds-font);
         background: var(--ds-bg);

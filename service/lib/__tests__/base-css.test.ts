@@ -109,6 +109,11 @@ describe("base CSS of every page (app/globals.css @layer base)", () => {
         })
     })
 
+    it("gives code, kbd, samp and pre the ds font (preflight would give them ui-monospace)", () => {
+        const { decls } = baseRule(["code", "kbd", "samp", "pre"])
+        expect(decls).toEqual({ "font-family": "var(--ds-font)" })
+    })
+
     describe("headings", () => {
         it("gives h1-h4 only margin: 0", () => {
             const { decls } = baseRule(HEADINGS)
