@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { dirname, join, relative, sep } from "node:path"
 import tailwindConfig from "../../tailwind.config"
@@ -12,11 +12,6 @@ import tailwindConfig from "../../tailwind.config"
  * widths: no arbitrary media variants (`[@media(...)]:`, `min-[...]:`,
  * `max-[...]:`) in the source, no width media queries in CSS other than the
  * three shared values, and no custom `screens` in the Tailwind config.
- *
- * LEGACY lists old-design files that still use their own widths. They are
- * removed by the renewal jobs named next to them; a listed file that no longer
- * exists is simply skipped, so deleting it needs no change here. Do not add new
- * entries.
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -30,15 +25,6 @@ const isTestFile = (name: string) => /\.test\.[jt]sx?$/.test(name)
 
 /** Shared breakpoint widths in px (Tailwind's defaults for md / lg / xl). */
 const SHARED_WIDTHS = new Set([768, 1024, 1280])
-
-/** Old-design files with their own widths, and the job that removes each. */
-const LEGACY = new Set([
-    "app/portfolio/[id]/page.tsx", // job 13 (3F portfolios)
-    "components/portfolio/Pager.tsx", // job 13
-    "components/portfolio/ProjectCard.tsx", // job 13
-    "components/books/BookListView.tsx", // job 22 (remove books)
-    "components/blog/BlogListContent.tsx", // job 23 (remove blog)
-])
 
 const ARBITRARY_VARIANT = /\[@media|(?:^|[\s"'`:])(?:min|max)-\[/
 
@@ -60,9 +46,7 @@ function collectFiles(dir: string): string[] {
 
 const toKey = (file: string) => relative(serviceRoot, file).split(sep).join("/")
 
-const files = SCAN_DIRS.flatMap((d) => collectFiles(join(serviceRoot, d))).filter(
-    (file) => !LEGACY.has(toKey(file))
-)
+const files = SCAN_DIRS.flatMap((d) => collectFiles(join(serviceRoot, d)))
 
 describe("shared breakpoints (ADR-0001)", () => {
     it("scans a non-trivial number of source files (guards against an empty walk)", () => {
@@ -97,15 +81,5 @@ describe("shared breakpoints (ADR-0001)", () => {
         const theme = tailwindConfig.theme ?? {}
         expect(theme.screens).toBeUndefined()
         expect(theme.extend?.screens).toBeUndefined()
-    })
-
-    it("lists only legacy files that the walk would otherwise flag", () => {
-        // A listed file that still exists must still need the exemption, so the
-        // list cannot quietly hide new code once the old widths are gone.
-        const unneeded = [...LEGACY].filter((key) => {
-            const file = join(serviceRoot, key)
-            return existsSync(file) && !ARBITRARY_VARIANT.test(readFileSync(file, "utf8"))
-        })
-        expect(unneeded).toEqual([])
     })
 })

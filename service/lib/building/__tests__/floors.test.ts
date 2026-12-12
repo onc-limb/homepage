@@ -28,7 +28,6 @@ const EXPECTED_GROUPS = [
         name: "自己学習",
         command: "ls -l ~/b1/studies | sort -k level",
         url: "/b1/studies",
-        href: "/b1/studies",
     },
     {
         floor: "1f",
@@ -36,7 +35,6 @@ const EXPECTED_GROUPS = [
         name: "プロフィール",
         command: "man onclimb",
         url: "/1f/profile",
-        href: "/1f/profile",
     },
     {
         floor: "1f",
@@ -44,7 +42,6 @@ const EXPECTED_GROUPS = [
         name: "連絡先",
         command: "finger onclimb",
         url: "/1f/contact",
-        href: "/1f/contact",
     },
     {
         floor: "2f",
@@ -52,7 +49,6 @@ const EXPECTED_GROUPS = [
         name: "経歴",
         command: "ls -tr ~/2f/histories",
         url: "/2f/histories",
-        href: "/2f/histories",
     },
     {
         floor: "2f",
@@ -60,7 +56,6 @@ const EXPECTED_GROUPS = [
         name: "スキル",
         command: "ls -l ~/2f/skills | sort -k level",
         url: "/2f/skills",
-        href: "/2f/skills",
     },
     {
         floor: "3f",
@@ -68,7 +63,6 @@ const EXPECTED_GROUPS = [
         name: "ポートフォリオ",
         command: "git log --oneline ~/3f/portfolios",
         url: "/3f/portfolios",
-        href: "/3f/portfolios",
     },
 ] as const
 
@@ -118,7 +112,7 @@ describe("FLOORS", () => {
     })
 
     it.each(EXPECTED_GROUPS)(
-        "places $slug on $floor with its name, command, final url and transitional href",
+        "places $slug on $floor with its name, command and url",
         (expected) => {
             const found = allGroups().find(({ group }) => group.slug === expected.slug)
 
@@ -128,13 +122,11 @@ describe("FLOORS", () => {
                 name: found?.group.name,
                 command: found?.group.command,
                 url: found?.group.url,
-                href: found?.group.href,
             }).toEqual({
                 slug: expected.slug,
                 name: expected.name,
                 command: expected.command,
                 url: expected.url,
-                href: expected.href,
             })
         },
     )
@@ -243,20 +235,12 @@ describe("floorOfUrl()", () => {
         expect(floorOfUrl(url)).toBe(id)
     })
 
-    it("gives the skills and studies groups their final URLs as href", () => {
-        // Given the skills list moved to /2f/skills and the studies list to /b1/studies
-        // Then the doors, the navigation and the prompt link to the final URLs
-        expect(findGroup("skills").href).toBe(findGroup("skills").url)
-        expect(findGroup("skills").href).toBe("/2f/skills")
-        expect(findGroup("studies").href).toBe(findGroup("studies").url)
-        expect(findGroup("studies").href).toBe("/b1/studies")
-    })
-
-    it("gives the portfolios group its final URL as href", () => {
-        // Given the portfolios moved to /3f/portfolios
-        // Then the 3F door, the navigation, the prompt and SEE ALSO link to the final URL
-        expect(findGroup("portfolios").href).toBe(findGroup("portfolios").url)
-        expect(findGroup("portfolios").href).toBe("/3f/portfolios")
+    it("keeps no transitional href next to the url of a group", () => {
+        // Given every group links to its final URL
+        // Then no group carries a second link target that could drift from url
+        for (const { group } of allGroups()) {
+            expect("href" in group, group.slug).toBe(false)
+        }
     })
 
     it.each([
@@ -276,16 +260,16 @@ describe("floorOfUrl()", () => {
     ])(
         "places %s on no floor",
         (url) => {
-            // Given a URL that only shares leading characters with a floor url or a group href,
+            // Given a URL that only shares leading characters with a floor url or a group url,
             //   or that belongs to no floor at all
             // Then it is on no floor (the boundary is "/")
             expect(floorOfUrl(url)).toBeNull()
         },
     )
 
-    it("resolves every group href without failing", () => {
+    it("resolves every group url without failing", () => {
         for (const { group } of allGroups()) {
-            expect(floorOfUrl(group.href), group.href).not.toBeNull()
+            expect(floorOfUrl(group.url), group.url).not.toBeNull()
         }
     })
 
@@ -311,7 +295,7 @@ describe("toPromptPath()", () => {
         ["/3f/portfolios", "~/3f/portfolios"],
         ["/3f/portfolios/climbinsight", "~/3f/portfolios/climbinsight"],
     ])("turns %s into the virtual path %s", (url, expected) => {
-        // Given a floor URL, a final group URL, or a transitional group href (or a page under it)
+        // Given a floor URL or a group URL (or a page under it)
         // When it is turned into a prompt path
         // Then it is the virtual path of the floor / group it belongs to
         expect(toPromptPath(url)).toBe(expected)

@@ -37,7 +37,7 @@ const goTo = (path: string) => window.history.replaceState(null, "", path)
 const OTHER_PAGES = [
     ...new Set([
         ...NAV_ITEMS.map((item) => item.href).filter((href) => href !== HOME_HREF),
-        ...FLOORS.flatMap((floor) => floor.groups.map((group) => group.href)),
+        ...FLOORS.flatMap((floor) => floor.groups.map((group) => group.url)),
     ]),
 ]
 

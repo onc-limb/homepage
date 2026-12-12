@@ -16,7 +16,7 @@ export interface Entry {
     room: string | null // スキルは分野、ほかは分類の slug。屋上の紙は部屋を持たない
     title: string
     excerpt: string
-    href: string // 最終の URL（移行中の FLOORS の href は使わない）
+    href: string // 最終の URL
     tags: string[]
     date?: string
     level?: SkillLevel

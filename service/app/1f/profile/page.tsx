@@ -40,8 +40,8 @@ export default async function ProfilePage() {
         { heading: "資格", items: parsed.certs.map((item) => ({ key: item.year, value: item.note ? `${item.title} ${item.note}` : item.title })) },
     ]
     const seeAlso = [
-        { href: histories.href, label: histories.name },
-        { href: portfolios.href, label: portfolios.name },
+        { href: histories.url, label: histories.name },
+        { href: portfolios.url, label: portfolios.name },
         { href: rooftop.url, label: rooftop.label },
     ]
 

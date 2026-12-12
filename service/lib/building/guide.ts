@@ -123,7 +123,7 @@ function roomDataOf(room: FloorLayout["rooms"][number], entries: readonly GuideE
         papers: entries
             .filter((entry) => entry.group === room.group && roomIdOf(entry) === room.id)
             .map((entry) => ({ title: entry.title, line: entry.excerpt })),
-        link: { label: `${group.name}のページで読む`, href: group.href, external: false },
+        link: { label: `${group.name}のページで読む`, href: group.url, external: false },
     }
 }
 

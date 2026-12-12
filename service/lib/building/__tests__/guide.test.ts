@@ -244,20 +244,20 @@ describe("composeGuide() destinations", () => {
     it("reads a room on the page of its group, on both places", () => {
         for (const place of ["info", "floor"] as const) {
             expect(guide("2f", room("histories"), { place }).destinations, place).toEqual([
-                { label: "経歴のページで読む", href: findGroup("histories").href },
+                { label: "経歴のページで読む", href: findGroup("histories").url },
             ])
             expect(guide("2f", room("language"), { place }).destinations, place).toEqual([
-                { label: "スキルのページで読む", href: findGroup("skills").href },
+                { label: "スキルのページで読む", href: findGroup("skills").url },
             ])
             expect(guide("b1", room("ml"), { place }).destinations, place).toEqual([
-                { label: "自己学習のページで読む", href: findGroup("studies").href },
+                { label: "自己学習のページで読む", href: findGroup("studies").url },
             ])
         }
     })
 
     it("still shows the destination of a room without papers", () => {
         expect(guide("1f", room("contact")).destinations).toEqual([
-            { label: "連絡先のページで読む", href: findGroup("contact").href },
+            { label: "連絡先のページで読む", href: findGroup("contact").url },
         ])
     })
 

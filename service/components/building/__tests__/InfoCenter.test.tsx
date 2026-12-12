@@ -312,7 +312,7 @@ describe("InfoCenter (interactive)", () => {
                 "「経歴」です。組み込みから Web、機械学習、AI まで。関わってきた仕事を古い順に置いてあります。置いてあるものは、下のとおりです。"
             )
             expect(pc(container).textContent).toContain("組み込み開発")
-            expect(pcControl(container, "経歴のページで読む").getAttribute("href")).toBe(findGroup("histories").href)
+            expect(pcControl(container, "経歴のページで読む").getAttribute("href")).toBe(findGroup("histories").url)
             expect(pc(container).textContent).toContain("つながっている部屋")
         })
     })

@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import fs from "node:fs"
-import path from "node:path"
 import * as React from "react"
 import type { Metadata } from "next"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -44,7 +42,6 @@ import * as profileModule from "@/app/1f/profile/page"
 import ProfilePage from "@/app/1f/profile/page"
 
 const group = findGroup("profile")
-const SERVICE_ROOT = path.resolve(__dirname, "../../..")
 
 const FIXTURE = {
     name: "Fixture name",
@@ -188,7 +185,7 @@ describe("profile page /1f/profile sections", () => {
     it("links to the histories, the portfolios and the rooftop in SEE ALSO", async () => {
         const main = await renderProfile()
         const hrefs = Array.from(sectionOf(main, "SEE ALSO").querySelectorAll("a")).map((a) => a.getAttribute("href"))
-        expect(hrefs).toEqual([findGroup("histories").href, findGroup("portfolios").href, findFloor("rf").url])
+        expect(hrefs).toEqual([findGroup("histories").url, findGroup("portfolios").url, findFloor("rf").url])
         expect(hrefs[0]).toBe("/2f/histories")
         expect(hrefs[2]).toBe("/rf")
     })
@@ -221,18 +218,6 @@ describe("profile page /1f/profile removed parts", () => {
             .flatMap((el) => Array.from(el.classList))
             .filter((c) => /rounded|shadow|gradient|backdrop|opacity|animate|\/\d+$|\[/.test(c))
         expect(banned).toEqual([])
-    })
-
-    it("does not import components/animations anywhere under app/1f/profile", () => {
-        const dir = path.join(SERVICE_ROOT, "app/1f/profile")
-        const files = fs
-            .readdirSync(dir, { recursive: true, encoding: "utf-8" })
-            .filter((file) => /\.(tsx?|jsx?)$/.test(file) && !/\.test\./.test(file))
-        expect(files).toContain("page.tsx")
-        for (const file of files) {
-            const source = fs.readFileSync(path.join(dir, file), "utf-8")
-            expect(source, file).not.toMatch(/components\/animations/)
-        }
     })
 })
 

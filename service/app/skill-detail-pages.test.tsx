@@ -272,7 +272,7 @@ describe("skill detail head", () => {
         const peek = readPeek(bands[0])
         expect(peek.line).toBe("2F › スキル › プログラミング言語 › TypeScript")
         expect(peek.doors).toEqual([
-            ["スキルの一覧へ", findGroup("skills").href],
+            ["スキルの一覧へ", findGroup("skills").url],
             ["2F へ戻る", findFloor("2f").url],
         ])
     })

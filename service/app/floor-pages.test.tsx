@@ -192,8 +192,8 @@ describe.each(PAGES)("floor page /$id", ({ id, module, file }) => {
         )
         doors.forEach((door, i) => {
             const group = floor.groups[i]
-            expect(door.getAttribute("href"), group.slug).toBe(group.href)
-            expect(door.textContent, group.slug).toBe(group.name + plateOf(group) + group.href)
+            expect(door.getAttribute("href"), group.slug).toBe(group.url)
+            expect(door.textContent, group.slug).toBe(group.name + plateOf(group) + group.url)
         })
         expect(mocks.getEntries).toHaveBeenCalled()
     })
