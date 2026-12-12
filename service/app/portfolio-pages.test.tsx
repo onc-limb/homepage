@@ -7,7 +7,10 @@ import type { ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import { detailPeek, expectPeekBandFirst, groupPeek, layoutOn, readPeek } from "@/components/ds/__tests__/peek-band"
+import { withoutPeekBands } from "@/components/ds/__tests__/render"
 import { PROSE_BODY } from "@/components/ds/prose-styles"
+import { getEntries } from "@/lib/building/entries"
 import { findGroup } from "@/lib/building/floors"
 import { getProjects, listProjects, projectDate, projectHref, type Project } from "@/lib/portfolio"
 import { absoluteUrl } from "@/lib/seo"
@@ -15,6 +18,9 @@ import { absoluteUrl } from "@/lib/seo"
 /**
  * Portfolio pages (/3f/portfolios and /3f/portfolios/[id]) contract tests.
  *
+ * Both pages start with the peek band of 3F (the portfolio room selected; on the
+ * detail page labelled, with the place line 「3F › ポートフォリオ › 題」 and the
+ * doors to the list and back to 3F).
  * List: from the top the `$ git log --oneline ~/3f/portfolios` command, the h1
  * with the group name, then (no description) a LogList with every project,
  * newest first: date (YYYY-MM-DD of updatedAt), id, title and the one-line
@@ -157,13 +163,11 @@ describe("portfolio list page", () => {
         expect(h1.textContent).toBe(group.name)
     })
 
-    it("puts nothing before the command (no peek window yet)", async () => {
+    it("puts the peek band of the portfolios group above the command", async () => {
         const main = await renderListMain()
         const { command } = headOf(main, `$ ${group.command}`)
-        const elements = elementsOf(main)
-        for (const el of elements.slice(0, elements.indexOf(command))) {
-            expect(el.contains(command), `${el.tagName}.${el.className}`).toBe(true)
-        }
+        const layout = layoutOn(group.floor, await getEntries())
+        expectPeekBandFirst(main, command, groupPeek(group.slug, layout))
     })
 
     it("starts the body with the log list, with no description between the h1 and it", async () => {
@@ -220,7 +224,7 @@ describe("portfolio list page", () => {
     })
 
     it("adds no decoration: no icons, images, inline styles, rounded corners, shadows or translucency", async () => {
-        const main = await renderListMain()
+        const main = withoutPeekBands(await renderListMain())
         expect(main.querySelector("svg"), "no icons").toBeNull()
         expect(main.querySelector("img"), "no images").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()
@@ -267,6 +271,13 @@ describe.each(LIST_ORDER)("portfolio detail %s", (id) => {
         const main = await renderDetailMain(id)
         const { h1 } = headOf(main, `$ cat ~/3f/portfolios/${id}.md`)
         expect(h1.textContent).toBe(project.title)
+    })
+
+    it("puts the peek band with the portfolio room selected and the title in the place line above the command", async () => {
+        const main = await renderDetailMain(id)
+        const { command } = headOf(main, `$ cat ~/3f/portfolios/${id}.md`)
+        const layout = layoutOn(group.floor, await getEntries())
+        expectPeekBandFirst(main, command, detailPeek(group.slug, layout, group.slug, project.title))
     })
 
     it("starts the body with the KeyValue, with no description between the h1 and it", async () => {
@@ -350,13 +361,23 @@ describe.each(LIST_ORDER)("portfolio detail %s", (id) => {
     })
 
     it("adds no decoration: no inline styles, rounded corners, shadows, translucency or images", async () => {
-        const main = await renderDetailMain(id)
+        const main = withoutPeekBands(await renderDetailMain(id))
         expect(main.querySelector("img"), "no images").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()
         const banned = elementsOf(main)
             .flatMap((el) => Array.from(el.classList))
             .filter((c) => DECORATION.test(c))
         expect(banned).toEqual([])
+    })
+})
+
+describe("portfolio detail peek band", () => {
+    it("writes the place as in the goal's example for ClimbInsight", async () => {
+        const main = await renderDetailMain("climbinsight")
+        const bands = main.querySelectorAll('[data-part="peek-band"]')
+        expect(bands).toHaveLength(1)
+        expect(byId("climbinsight").title).toBe("ClimbInsight")
+        expect(readPeek(bands[0]).line).toBe("3F › ポートフォリオ › ClimbInsight")
     })
 })
 

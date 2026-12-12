@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { floorPeek } from "@/components/building/floor-peek"
 import { Page } from "@/components/ds/Page"
 import { SkillTables } from "@/components/skills"
 import { findGroup } from "@/lib/building/floors"
@@ -14,10 +15,10 @@ export const metadata: Metadata = createPageMetadata({
     path: group.url,
 })
 
-export default function StudiesPage() {
+export default async function StudiesPage() {
     return (
         <main className="flex-1">
-            <Page title={group.name} command={group.command}>
+            <Page title={group.name} command={group.command} peek={await floorPeek(group.slug)}>
                 <SkillTables group={group} categories={groupSkillsByCategory(getSkills(), group.floor)} />
             </Page>
         </main>

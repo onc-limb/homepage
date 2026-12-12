@@ -274,16 +274,16 @@ Tailwind では余白のキー `ds-1`〜`ds-5` で使う（`p-ds-3` / `gap-ds-2`
 | `HashHeading` | 薄い `#` の印を付けた見出し（`h2` は `#`、`h3` は `##`、`h4` は `###`）。印は読み上げない |
 | `DoorButton` | 扉の形のボタン。小（ふつうのボタン）と大（分類への入口） |
 | `PagerDoors` | 詳細のページの末尾に置く、前・一覧へ戻る・次の扉 |
-| `FloorMap` | 階の地図 |
+| `FloorMap` | 階の地図。`size="small"` は幅によらず 358px で、ラベルは選んだ部屋だけに出す（`labels={false}` で出さない）。`selected` は部屋 1 つでも配列でもよい |
 | `FloorGuide` | フロアガイド（山荘の断面） |
 | `GuidePc` | 案内人の PC |
 | `LodgeExterior` | 山荘の外観（最初の画面） |
-| `PeekBand` | のぞき窓 |
+| `PeekBand` | のぞき窓。左に小さなフロアガイド（屋根と 5 つの階、いまの階の枠は `--ds-prompt`。md 未満では出さない）、中央に `FloorMap` の小（押せない）、右に場所の 1 行と扉。分類のページでは分類の部屋をすべて選び（ラベルなし）、1 行は「2F 経歴・業務の技術 › スキル」、扉は階へ戻る扉と同じ階のほかの分類への扉。詳細のページでは部屋 1 つを選んで名前を出し、1 行は「2F › スキル › プログラミング言語 › TypeScript」（ポートフォリオは「3F › ポートフォリオ › ClimbInsight」）、扉は一覧へ戻る扉と階へ戻る扉。md 未満では地図・1 行・扉を縦に並べる。配置は Server Component が作る（`components/building/floor-peek.tsx`） |
 
 使い方の例（分類のページ）:
 
 ```tsx
-<Page title="スキル" command="ls -l ~/2f/skills | sort -k level" peek={<PeekBand floor="2f" group="skills" />}>
+<Page title="スキル" command="ls -l ~/2f/skills | sort -k level" peek={await floorPeek("skills")}>
   <DataTable columns={columns} rows={rows} />
 </Page>
 ```

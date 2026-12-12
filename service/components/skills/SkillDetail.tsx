@@ -1,13 +1,13 @@
 import type { Metadata } from "next"
+import type { ReactNode } from "react"
 
-import { floorTitle } from "@/components/building/FloorFrame"
 import { HashHeading } from "@/components/ds/HashHeading"
 import { KeyValue } from "@/components/ds/KeyValue"
 import { Page } from "@/components/ds/Page"
 import { DETAIL_STACK } from "@/components/ds/page-styles"
 import { PagerDoors } from "@/components/ds/PagerDoors"
 import { PROSE_BODY, PROSE_LIST } from "@/components/ds/prose-styles"
-import { findFloor, type FloorGroup } from "@/lib/building/floors"
+import { findFloor, floorTitle, type FloorGroup } from "@/lib/building/floors"
 import { createPageMetadata } from "@/lib/seo"
 import {
     SKILL_SECTION_TITLES,
@@ -26,16 +26,17 @@ type SkillDetailProps = {
     skill: Skill
     prev?: Skill
     next?: Skill
+    peek: ReactNode
 }
 
 /**
  * The detail page of a skill already resolved by the route (which owns the
  * 404 and the redirect to the right floor).
  */
-export function SkillDetail({ group, skill, prev, next }: SkillDetailProps) {
+export function SkillDetail({ group, skill, prev, next, peek }: SkillDetailProps) {
     return (
         <main className="flex-1">
-            <Page title={skill.name} command={`cat ${skillVirtualPath(skill)}`}>
+            <Page title={skill.name} command={`cat ${skillVirtualPath(skill)}`} peek={peek}>
                 <div className={DETAIL_STACK}>
                     <div className="max-w-ds-measure">
                         <KeyValue

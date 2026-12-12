@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { floorPeek } from "@/components/building/floor-peek"
 import { KeyValue } from "@/components/ds/KeyValue"
 import { Page } from "@/components/ds/Page"
 import { Section } from "@/components/ds/Section"
@@ -59,7 +60,7 @@ export default async function ProfilePage() {
                 }}
             />
             <main className="flex-1">
-                <Page title={group.name} command={group.command}>
+                <Page title={group.name} command={group.command} peek={await floorPeek(group.slug)}>
                     <div className="flex max-w-ds-measure flex-col gap-ds-4">
                         <Section heading="NAME">
                             <p>{`${profile.data.name} — ${profile.data.title}`}</p>

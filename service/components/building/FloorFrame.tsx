@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 import { DoorButton } from "@/components/ds/DoorButton"
 import { Page } from "@/components/ds/Page"
-import { findFloor, type Floor, type FloorId } from "@/lib/building/floors"
+import { findFloor, floorTitle, type Floor, type FloorId } from "@/lib/building/floors"
 import { createPageMetadata, LODGE_NAME } from "@/lib/seo"
 
 type FloorDoor = {
@@ -10,10 +10,6 @@ type FloorDoor = {
     plate: string
     href: string
     caption?: string
-}
-
-export function floorTitle(floor: Floor): string {
-    return `${floor.label} ${floor.name}`
 }
 
 export function floorMetadata(id: FloorId) {

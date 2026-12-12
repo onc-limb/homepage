@@ -1,8 +1,9 @@
 "use client"
 
-import { FLOORS, type FloorId, type FloorMaterial } from "@/lib/building/floors"
+import { FLOORS, type FloorId } from "@/lib/building/floors"
 
 import { FOCUS_RING } from "./focus-styles"
+import { ROOF_FILL, UNPRESSED_FILLS } from "./floor-guide-styles"
 import { LIT_MARK } from "./lit-mark"
 import { TRIANGLE_CLIP } from "./surface-styles"
 
@@ -10,13 +11,6 @@ type FloorGuideProps = {
     selected?: FloorId | null
     counts?: Partial<Record<FloorId, number>>
     onSelect?: (floor: FloorId) => void
-}
-
-// Unpressed fills by material; the pressed floor shows the surface fill instead.
-const UNPRESSED_FILLS: Record<FloorMaterial, string> = {
-    wood: "bg-ds-bg",
-    stone: "bg-ds-map-stone",
-    deck: "bg-ds-bg",
 }
 
 const BUTTON_FRAME =
@@ -28,7 +22,7 @@ export function FloorGuide({ selected, counts, onSelect }: FloorGuideProps) {
             <span
                 aria-hidden="true"
                 data-part="roof"
-                className={`hidden h-ds-roof -mx-ds-2 mb-ds-1 bg-ds-map-wood-wall ${TRIANGLE_CLIP} md:block`}
+                className={`hidden -mx-ds-2 mb-ds-1 ${ROOF_FILL} ${TRIANGLE_CLIP} md:block`}
             />
             <div
                 role="group"

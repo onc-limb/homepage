@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { floorPeek } from "@/components/building/floor-peek"
 import { HashHeading } from "@/components/ds/HashHeading"
 import { KeyValue } from "@/components/ds/KeyValue"
 import { Page } from "@/components/ds/Page"
@@ -19,10 +20,10 @@ export const metadata: Metadata = createPageMetadata({
     path: group.url,
 })
 
-export default function ContactPage() {
+export default async function ContactPage() {
     return (
         <main className="flex-1">
-            <Page title={group.name} command={group.command}>
+            <Page title={group.name} command={group.command} peek={await floorPeek(group.slug)}>
                 <div className="max-w-ds-measure">
                     <KeyValue
                         items={[

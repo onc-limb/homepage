@@ -731,3 +731,113 @@ describe("FloorMap selection (interactive)", () => {
         expect(container.querySelectorAll("button")).toHaveLength(layout.rooms.length)
     })
 })
+
+/**
+ * size と selected の配列（order.md AC-5、Issue #358 中央）。
+ *   size="small": 幅によらず max-w-ds-map-small。ラベルは選んだ部屋だけに出し、幅で隠さない。labels={false} で出さない。印は出さない。
+ *   size を渡さない・"large": 今の描画のまま。selected に配列を渡すと複数の部屋が選ばれる。
+ */
+describe("FloorMap size", () => {
+    const layout = LAYOUTS["2f"]
+    const [first, second, third] = layout.rooms
+
+    it("draws the small map at 358px on every width", () => {
+        const root = mapRoot(render(<FloorMap layout={layout} size="small" />))
+        expect(has(root, "max-w-ds-map-small"), "small width").toBe(true)
+        expect(has(root, "md:max-w-ds-map"), "no wide width from md").toBe(false)
+        expect(has(root, "max-w-ds-map"), "no wide width").toBe(false)
+    })
+
+    it("labels only the selected room on the small map, on every width, with no mark", () => {
+        const root = mapRoot(render(<FloorMap layout={layout} size="small" selected={second.id} interactive={false} />))
+        const labels = parts(root, "label")
+        expect(labels.map((label) => label.textContent)).toEqual([second.name])
+        expect(has(labels[0], "hidden"), "not hidden below md").toBe(false)
+        expect(has(labels[0], "md:block"), "no md switch").toBe(false)
+        expect(parts(root, "mark")).toHaveLength(0)
+    })
+
+    it("labels every selected room on the small map", () => {
+        const root = mapRoot(
+            render(<FloorMap layout={layout} size="small" selected={[first.id, third.id]} interactive={false} />),
+        )
+        expect([...parts(root, "label").map((label) => label.textContent)].sort()).toEqual(
+            [first.name, third.name].sort(),
+        )
+    })
+
+    it("draws no label on the small map when no room is selected", () => {
+        const root = mapRoot(render(<FloorMap layout={layout} size="small" interactive={false} />))
+        expect(parts(root, "label")).toHaveLength(0)
+        expect(parts(root, "mark")).toHaveLength(0)
+    })
+
+    it("draws no label on the small map with labels={false}, keeping the selection", () => {
+        const root = mapRoot(
+            render(
+                <FloorMap
+                    layout={layout}
+                    size="small"
+                    labels={false}
+                    selected={[first.id, second.id]}
+                    interactive={false}
+                />,
+            ),
+        )
+        expect(parts(root, "label")).toHaveLength(0)
+        expect(parts(root, "mark")).toHaveLength(0)
+        expect(parts(root, "room").map((room) => room.getAttribute("data-selected") === "true")).toEqual(
+            layout.rooms.map((room) => room.id === first.id || room.id === second.id),
+        )
+    })
+
+    it("keeps the small map without buttons when not interactive", () => {
+        const root = mapRoot(render(<FloorMap layout={layout} size="small" selected={first.id} interactive={false} />))
+        expect(root.getAttribute("aria-hidden")).toBe("true")
+        expect(root.querySelectorAll("button, a")).toHaveLength(0)
+    })
+
+    it("draws size=\"large\" the same as no size", () => {
+        for (const id of FLOOR_IDS) {
+            const target = LAYOUTS[id]
+            const selected = target.rooms[0].id
+            expect(
+                renderToStaticMarkup(<FloorMap layout={target} size="large" selected={selected} lit={[selected]} />),
+                id,
+            ).toBe(renderToStaticMarkup(<FloorMap layout={target} selected={selected} lit={[selected]} />))
+        }
+    })
+})
+
+describe("FloorMap selected as a list", () => {
+    const layout = LAYOUTS["2f"]
+    const [first, , third] = layout.rooms
+
+    it("selects every room in the list", () => {
+        const root = mapRoot(render(<FloorMap layout={layout} selected={[first.id, third.id]} />))
+        const buttons = Array.from(root.querySelectorAll("button"))
+        buttons.forEach((button, i) => {
+            const isSelected = layout.rooms[i].id === first.id || layout.rooms[i].id === third.id
+            expect(button.getAttribute("aria-pressed"), layout.rooms[i].name).toBe(String(isSelected))
+            expect(button.getAttribute("data-selected") === "true", layout.rooms[i].name).toBe(isSelected)
+            expect(has(button, "border-ds-prompt"), layout.rooms[i].name).toBe(isSelected)
+        })
+    })
+
+    it("draws a list of one the same as the single id", () => {
+        expect(renderToStaticMarkup(<FloorMap layout={layout} selected={[first.id]} />)).toBe(
+            renderToStaticMarkup(<FloorMap layout={layout} selected={first.id} />),
+        )
+    })
+
+    it("selects no room with an empty list", () => {
+        const root = mapRoot(render(<FloorMap layout={layout} selected={[]} />))
+        expect(root.querySelectorAll('[data-selected="true"]')).toHaveLength(0)
+    })
+
+    it("rejects a list with an id that is not a room of the layout", () => {
+        expect(() =>
+            renderToStaticMarkup(<FloorMap layout={layout} selected={[first.id, "no-such-room"]} />),
+        ).toThrow(FloorMapInputError)
+    })
+})

@@ -6,13 +6,18 @@ import type { Metadata } from "next"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { expectPeekBandFirst, groupPeek, layoutOn } from "@/components/ds/__tests__/peek-band"
+import { withoutPeekBands } from "@/components/ds/__tests__/render"
+import { getEntries } from "@/lib/building/entries"
 import { findFloor, findGroup } from "@/lib/building/floors"
 import { absoluteUrl, SITE_NAME } from "@/lib/seo"
 
 /**
  * Profile page contract tests (/1f/profile).
  *
- * From the top: the `$ man onclimb` command, the h1 「プロフィール」, then five
+ * From the top: the peek band (the 1F map with the profile room selected, the
+ * place line and the doors to 1F and to the other groups of 1F), the
+ * `$ man onclimb` command, the h1 「プロフィール」, then five
  * man-page sections NAME / SYNOPSIS / DESCRIPTION / NOTES / SEE ALSO.
  * NOTES holds 関心・学習・資格, SEE ALSO links to the histories, the portfolios
  * and the rooftop. The career body and the old design parts are not shown.
@@ -96,15 +101,11 @@ function sectionOf(main: HTMLElement, heading: string): Element {
 }
 
 describe("profile page /1f/profile frame", () => {
-    it("shows the man onclimb command from FLOORS first, with no peek band before it", async () => {
+    it("shows the man onclimb command from FLOORS under the peek band of the profile group", async () => {
         const main = await renderProfile()
         expect(group.command).toBe("man onclimb")
-        const command = commandLine(main)
-        const elements = elementsOf(main)
-        const before = elements.slice(0, elements.indexOf(command))
-        for (const el of before) {
-            expect(el.contains(command), `${el.tagName}.${el.className}`).toBe(true)
-        }
+        const layout = layoutOn(group.floor, await getEntries())
+        expectPeekBandFirst(main, commandLine(main), groupPeek(group.slug, layout))
     })
 
     it("has one h1 with the group name, right after the command", async () => {
@@ -169,7 +170,8 @@ describe("profile page /1f/profile sections", () => {
     })
 
     it("puts only the year in the certification key and keeps its note with the title", async () => {
-        mocks.getParsedProfile.mockResolvedValueOnce({
+        // The peek band's getEntries() reads the profile too, so the override holds for the whole test.
+        mocks.getParsedProfile.mockResolvedValue({
             selfIntroduction: [],
             career: [],
             interests: [],
@@ -204,7 +206,7 @@ describe("profile page /1f/profile removed parts", () => {
     })
 
     it("drops the identity card, the breadcrumb, the icons and the link to the skills", async () => {
-        const main = await renderProfile()
+        const main = withoutPeekBands(await renderProfile())
         expect(main.querySelector("img"), "no avatar image").toBeNull()
         expect(main.querySelector("svg"), "no icons").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()
@@ -214,7 +216,7 @@ describe("profile page /1f/profile removed parts", () => {
     })
 
     it("adds no decoration: no rounded corners, shadows, translucency or animation", async () => {
-        const main = await renderProfile()
+        const main = withoutPeekBands(await renderProfile())
         const banned = elementsOf(main)
             .flatMap((el) => Array.from(el.classList))
             .filter((c) => /rounded|shadow|gradient|backdrop|opacity|animate|\/\d+$|\[/.test(c))

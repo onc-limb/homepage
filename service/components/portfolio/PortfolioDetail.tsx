@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import type { ReactNode } from "react"
 
 import { HashHeading } from "@/components/ds/HashHeading"
 import { KeyValue } from "@/components/ds/KeyValue"
@@ -28,6 +29,7 @@ type PortfolioDetailProps = {
     project: Project
     prev?: Project
     next?: Project
+    peek: ReactNode
 }
 
 /**
@@ -35,7 +37,7 @@ type PortfolioDetailProps = {
  * 404): the frontmatter as a KeyValue, the whole md body, the diagram and the
  * doors to the neighbours.
  */
-export function PortfolioDetail({ group, project, prev, next }: PortfolioDetailProps) {
+export function PortfolioDetail({ group, project, prev, next, peek }: PortfolioDetailProps) {
     return (
         <main className="flex-1">
             <JsonLd
@@ -61,7 +63,7 @@ export function PortfolioDetail({ group, project, prev, next }: PortfolioDetailP
                     ]),
                 ]}
             />
-            <Page title={project.title} command={`cat ${projectVirtualPath(project)}`}>
+            <Page title={project.title} command={`cat ${projectVirtualPath(project)}`} peek={peek}>
                 <div className={DETAIL_STACK}>
                     <div className="max-w-ds-measure">
                         <KeyValue items={keyValueItems(project)} />

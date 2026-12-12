@@ -7,6 +7,9 @@ import type { ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { expectPeekBandFirst, groupPeek, layoutOn } from "@/components/ds/__tests__/peek-band"
+import { withoutPeekBands } from "@/components/ds/__tests__/render"
+import { getEntries } from "@/lib/building/entries"
 import { findGroup, type FloorGroup } from "@/lib/building/floors"
 import type { SkillSource } from "@/lib/skills"
 import { categoryLabels, getSkillFloor, levelLabels, type SkillCategory, type SkillLevel } from "@/lib/skills-meta"
@@ -14,8 +17,10 @@ import { categoryLabels, getSkillFloor, levelLabels, type SkillCategory, type Sk
 /**
  * Skills list (/2f/skills) and studies list (/b1/studies) contract tests.
  *
- * From the top: the `$ ls -l ~/<floor>/<slug> | sort -k level` command, the h1,
- * then one block per category: an h2 with the category name, the path
+ * From the top: the peek band (the floor map with every category room of the
+ * group selected, the place line and the doors to the floor and to the other
+ * groups of the floor), the `$ ls -l ~/<floor>/<slug> | sort -k level` command,
+ * the h1, then one block per category: an h2 with the category name, the path
  * ~/<floor>/<slug>/<category>/ and a table with the columns 名前 / level /
  * レベルの名前. Categories follow categoryOrder, rows go from the highest level
  * down, and a category without skills is not shown. The skills list shows only
@@ -213,14 +218,15 @@ function namesOn(main: HTMLElement): string[] {
 describe.each(PAGES)("$file frame", (page) => {
     const group = groupOf(page)
 
-    it("shows the command from FLOORS first, with no peek band before it", async () => {
+    it("shows the command from FLOORS under the peek band of the group, with every category room selected", async () => {
+        sourcesOverride.value = FIXTURES
         const main = await renderMain(page)
         expect(group.command).toBe(page.command)
-        const command = commandLine(main, group)
-        const elements = elementsOf(main)
-        for (const el of elements.slice(0, elements.indexOf(command))) {
-            expect(el.contains(command), `${el.tagName}.${el.className}`).toBe(true)
-        }
+        const layout = layoutOn(group.floor, await getEntries())
+        expect(layout.rooms.filter((room) => room.group === group.slug).length, "several category rooms").toBe(
+            EXPECTED[page.slug].length,
+        )
+        expectPeekBandFirst(main, commandLine(main, group), groupPeek(page.slug, layout))
     })
 
     it("has one h1 with the group name, right after the command", async () => {
@@ -254,7 +260,7 @@ describe.each(PAGES)("$file frame", (page) => {
 
     it("adds no decoration: no icons, inline styles, rounded corners, shadows or translucency", async () => {
         sourcesOverride.value = FIXTURES
-        const main = await renderMain(page)
+        const main = withoutPeekBands(await renderMain(page))
         expect(main.querySelector("svg"), "no icons").toBeNull()
         expect(main.querySelector("img"), "no images").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()

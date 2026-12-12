@@ -17,11 +17,16 @@ import { CLIPPED_SURFACE, MAP_EDGE } from "./surface-styles"
 
 type FloorMapProps = {
     layout: FloorLayout
-    selected?: string | null
+    /** One room, several rooms, or none. */
+    selected?: string | readonly string[] | null
     lit?: readonly string[]
     onSelect?: (roomId: string) => void
     interactive?: boolean
-}
+} & (
+    | { size?: "large"; labels?: undefined }
+    // small: fixed at ds-map-small on every width; labels only the selected rooms (labels={false} draws none)
+    | { size: "small"; labels?: boolean }
+)
 
 export class FloorMapInputError extends Error {
     constructor(message: string) {
@@ -51,6 +56,14 @@ const MATERIAL_STYLES: Record<FloorMaterial, { floor: string; wall: string }> = 
 
 const ROOM_TRANSITION = "background-color .3s, border-color .3s"
 const CORRIDOR_FILL = "bg-ds-map-corridor"
+
+// Large labels follow the width: names from md, marks below. Small labels show on every width.
+const LABEL_BASE = "pointer-events-none absolute whitespace-nowrap text-ds-sm bg-ds-bg px-ds-1"
+const LARGE_LABEL_VISIBILITY = "hidden md:block"
+const MAP_WIDTHS = {
+    large: "max-w-ds-map-small md:max-w-ds-map",
+    small: "max-w-ds-map-small",
+}
 
 const percent = (value: number, total: number) => `${(value / total) * 100}%`
 
@@ -98,11 +111,17 @@ export function FloorMap({
     lit = [],
     onSelect,
     interactive = true,
+    size = "large",
+    labels = true,
 }: FloorMapProps) {
     const roomIds = new Set(layout.rooms.map(({ id }) => id))
-    if (selected != null && !roomIds.has(selected)) {
+    const selectedIds = new Set(
+        selected == null ? [] : typeof selected === "string" ? [selected] : selected
+    )
+    const unknownSelected = [...selectedIds].find((id) => !roomIds.has(id))
+    if (unknownSelected !== undefined) {
         throw new FloorMapInputError(
-            `Selected room is not on floor ${layout.floor}: ${selected}`
+            `Selected room is not on floor ${layout.floor}: ${unknownSelected}`
         )
     }
     const unknownLit = lit.find((id) => !roomIds.has(id))
@@ -119,7 +138,7 @@ export function FloorMap({
     const litRooms = new Set(lit)
     const rooms = layout.rooms.map((room) => ({
         ...room,
-        isSelected: room.id === selected,
+        isSelected: selectedIds.has(room.id),
         isLit: litRooms.has(room.id),
     }))
     const doors = rooms.flatMap(({ id, door, outsideDoor }) => [
@@ -146,7 +165,7 @@ export function FloorMap({
             aria-hidden={interactive ? undefined : true}
             data-floor={layout.floor}
             data-material={material}
-            className="relative w-full max-w-ds-map-small overflow-hidden bg-ds-bg font-ds outline outline-1 outline-ds-border md:max-w-ds-map"
+            className={`relative w-full ${MAP_WIDTHS[size]} overflow-hidden bg-ds-bg font-ds outline outline-1 outline-ds-border`}
             style={{ aspectRatio: frame.w / frame.h }}
         >
             <div
@@ -281,8 +300,10 @@ export function FloorMap({
                     />
                 ))}
             </div>
-            {/* The name labels are for md and wider; below md only the selected and lit rooms get a mark. */}
+            {/* Large: the name labels are for md and wider; below md only the selected and lit rooms get a mark.
+                Small: the selected rooms are labelled on every width, with no mark. */}
             {rooms.map(({ id, name, rect, isSelected, isLit }) => {
+                if (size === "small" && !(labels && isSelected)) return null
                 const center = projectTopDown({
                     x: rect.x + rect.w / 2,
                     y: rect.y + rect.h / 2,
@@ -304,12 +325,12 @@ export function FloorMap({
                         <span
                             aria-hidden="true"
                             data-part="label"
-                            className={`pointer-events-none absolute hidden whitespace-nowrap text-ds-sm md:block ${tone} bg-ds-bg px-ds-1 ${labelFrame} ${emphasis}`}
+                            className={`${LABEL_BASE} ${size === "large" ? LARGE_LABEL_VISIBILITY : ""} ${tone} ${labelFrame} ${emphasis}`}
                             style={position}
                         >
                             {isLit ? `${name} ${LIT_MARK}` : name}
                         </span>
-                        {isSelected || isLit ? (
+                        {size === "large" && (isSelected || isLit) ? (
                             <span
                                 aria-hidden="true"
                                 data-part="mark"

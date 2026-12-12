@@ -11,6 +11,7 @@ import { lodgeExteriorSample } from "./lodge-exterior"
 import { logListSample } from "./log-list"
 import { pageFrameSample } from "./page-frame"
 import { pagerDoorsSample } from "./pager-doors"
+import { peekBandSample } from "./peek-band"
 import { proseSample } from "./prose"
 import { sectionSample } from "./section"
 import { spacingSample } from "./spacing"
@@ -39,6 +40,7 @@ export const DESIGN_SAMPLES: readonly DesignSample[] = [
     pagerDoorsSample,
     floorMapSample,
     floorGuideSample,
+    peekBandSample,
     guidePcSample,
     lodgeExteriorSample,
 ]
