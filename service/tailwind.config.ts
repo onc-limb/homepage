@@ -3,7 +3,7 @@ import typography from "@tailwindcss/typography"
 import tailwindcssAnimate from "tailwindcss-animate"
 import plugin from "tailwindcss/plugin"
 
-import { LODGE_ATTRIBUTE, LODGE_OUTSIDE } from "./lib/building/lodge"
+import { LODGE_ATTRIBUTE, LODGE_OUTSIDE } from "./lib/building/lodge-attribute"
 
 /**
  * The only Tailwind config. `darkMode: ["selector", '[data-theme="dark"]']` lets

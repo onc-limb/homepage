@@ -1,4 +1,7 @@
 import { HOME_HREF } from "../constants"
+import { LODGE_ATTRIBUTE, LODGE_OUTSIDE } from "./lodge-attribute"
+
+export { LODGE_ATTRIBUTE, LODGE_OUTSIDE }
 
 /**
  * The first screen of Home (the lodge seen from outside) is shown only while <html> carries
@@ -7,8 +10,6 @@ import { HOME_HREF } from "../constants"
  *   - any other page -> the visit is marked as entered, so that coming back to Home starts inside
  * Without JavaScript the attribute is never set, so the info center is what is read.
  */
-export const LODGE_ATTRIBUTE = "data-lodge"
-export const LODGE_OUTSIDE = "outside"
 export const LODGE_ENTERED_KEY = "onclimb-lodge-entered"
 export const LODGE_ENTERED_VALUE = "1"
 // The id of the heading of the info center: the focus moves here when the lodge is entered.
