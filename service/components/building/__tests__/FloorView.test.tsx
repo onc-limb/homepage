@@ -188,7 +188,7 @@ describe("FloorView (interactive)", () => {
 
         expect(button.getAttribute("aria-pressed")).toBe("true")
         expect(pcText(container)).toContain("「経歴」です。")
-        expect(pcControl(container, "経歴のページで読む").getAttribute("href")).toBe(findGroup("histories").href)
+        expect(pcControl(container, "経歴のページで読む").getAttribute("href")).toBe(findGroup("histories").url)
     })
 
     it("selects the same room on the map when it is chosen in the PC's room list (works on any width)", async () => {

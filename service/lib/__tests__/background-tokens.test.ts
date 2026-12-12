@@ -4,32 +4,17 @@ import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
 
 /**
- * Solid background token contract tests.
+ * Legacy body background token contract tests.
  *
- * Plan: グラデーション廃止・単色化（gradient-abolition-solid-background）が
- *   場当たりな色を足さずに済むよう、単色背景トークンを既存テーマ機構
- *   （app/globals.css の CSS 変数 + tailwind.config.* のマッピング）へ集約定義する。
- *   本テストはトークンが「ライト/ダーク両テーマに単色（不透明 hex）で定義され」
- *   「Tailwind に載って」おり、本文（--fg）との組み合わせが WCAG AA（4.5:1）を
- *   満たすことを契約として固定する。
- *
- * Reference: service/docs/background-audit.md §(e) 既存テーマ機構の所在 / §(i) 単色背景トークン
+ * The old-design base CSS in app/globals.css (`@layer base`) still paints the
+ * body of every page with --bg and --fg. Those two tokens stay until the base
+ * CSS moves to the --ds-* tokens, so this test keeps their values fixed and
+ * the body text readable on the body background (WCAG AA, 4.5:1). The --ds-*
+ * tokens are covered by ds-tokens.test.ts and ds-tailwind-utilities.test.ts.
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
-const readRepo = (rel: string) => readFileSync(join(here, rel), "utf8")
-
-const globalsCss = readRepo("../../app/globals.css")
-const tailwindTs = readRepo("../../tailwind.config.ts")
-
-/** ページ/セクション/サーフェスの単色（不透明 hex）背景トークン。 */
-const SOLID_BG_TOKENS = [
-    "--bg",
-    "--bg-elev",
-    "--bg-elev-2",
-    "--surface-solid",
-    "--surface-solid-strong",
-] as const
+const globalsCss = readFileSync(join(here, "../../app/globals.css"), "utf8")
 
 /** globals.css からテーマブロックの CSS 変数を抜き出す。 */
 function parseThemeVars(css: string, selectorRegex: RegExp): Record<string, string> {
@@ -88,78 +73,37 @@ function contrastRatio(a: string, b: string): number {
 
 const isSolidHex = (v: string) => /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(v)
 
-describe("solid background tokens", () => {
-    describe("app/globals.css definitions", () => {
-        it.each([
-            ["dark", darkVars],
-            ["light", lightVars],
-        ] as const)(
-            "defines every solid background token as an opaque hex for the %s theme",
-            (_theme, vars) => {
-                // Given a theme block in globals.css
-                // When the solid background tokens are read
-                // Then each is present and an opaque hex (no rgba/gradient)
-                for (const token of SOLID_BG_TOKENS) {
-                    expect(vars[token], `${token} missing`).toBeDefined()
-                    expect(isSolidHex(vars[token]), `${token}=${vars[token]}`).toBe(true)
-                }
-            }
-        )
-
-        it("keeps the page/section base tokens solid (unchanged single-color values)", () => {
-            // Given the page and section layers reuse the existing solid tokens
-            // When the base tokens are compared across themes
-            // Then dark stays deep-navy and light stays near-white
-            expect(darkVars["--bg"]).toBe("#0a1020")
-            expect(lightVars["--bg"]).toBe("#f2f5fb")
-        })
-
-        it("adds solid surface tokens as opaque counterparts of the translucent surface tokens", () => {
-            // Given --surface / --surface-strong stay translucent (used with backdrop blur)
-            // When the new solid tokens are inspected
-            // Then they are opaque and distinct from the rgba() originals
-            expect(darkVars["--surface"]).toMatch(/^rgba\(/)
-            expect(darkVars["--surface-solid"]).toBe("#141f3d")
-            expect(darkVars["--surface-solid-strong"]).toBe("#1e2c4e")
-            expect(lightVars["--surface-solid"]).toBe("#ffffff")
-            expect(lightVars["--surface-solid-strong"]).toBe("#ffffff")
-        })
+describe("legacy body background tokens", () => {
+    it.each([
+        ["dark", darkVars],
+        ["light", lightVars],
+    ] as const)("defines --bg and --fg as opaque hex values for the %s theme", (_theme, vars) => {
+        // Given a legacy theme block in globals.css
+        // When the body background and text tokens are read
+        // Then both are present and an opaque hex (no rgba/gradient)
+        for (const token of ["--bg", "--fg"]) {
+            expect(vars[token], `${token} missing`).toBeDefined()
+            expect(isSolidHex(vars[token]), `${token}=${vars[token]}`).toBe(true)
+        }
     })
 
-    describe("WCAG AA contrast against body text (--fg)", () => {
-        it.each([
-            ["dark", darkVars],
-            ["light", lightVars],
-        ] as const)(
-            "every solid background token clears 4.5:1 against --fg for the %s theme",
-            (_theme, vars) => {
-                // Given --fg is the body text color for the theme
-                // When each solid background token is paired with --fg
-                // Then the contrast ratio meets WCAG 2.2 AA for normal text (>= 4.5:1)
-                const fg = vars["--fg"]
-                expect(isSolidHex(fg)).toBe(true)
-                for (const token of SOLID_BG_TOKENS) {
-                    const ratio = contrastRatio(fg, vars[token])
-                    expect(
-                        ratio,
-                        `${token} (${vars[token]}) vs --fg (${fg}) = ${ratio.toFixed(2)}:1`
-                    ).toBeGreaterThanOrEqual(4.5)
-                }
-            }
-        )
+    it("keeps the body background values unchanged", () => {
+        // Given the base CSS paints the body with --bg
+        // Then dark stays deep-navy and light stays near-white
+        expect(darkVars["--bg"]).toBe("#0a1020")
+        expect(lightVars["--bg"]).toBe("#f2f5fb")
     })
 
-    describe("tailwind mapping (both configs stay in sync)", () => {
-        it.each([
-            ["tailwind.config.ts", tailwindTs],
-        ] as const)("maps the solid surface tokens in %s", (_name, config) => {
-            // Given components reference background tokens via bg-* utility classes
-            // When the tailwind color map is inspected
-            // Then the new solid tokens are exposed as CSS-variable-backed colors
-            expect(config).toContain('"surface-solid": "var(--surface-solid)"')
-            expect(config).toContain(
-                '"surface-solid-strong": "var(--surface-solid-strong)"'
-            )
-        })
+    it.each([
+        ["dark", darkVars],
+        ["light", lightVars],
+    ] as const)("--fg clears 4.5:1 against --bg for the %s theme", (_theme, vars) => {
+        // Given --fg is the body text color and --bg the body background
+        // When they are paired
+        // Then the contrast ratio meets WCAG 2.2 AA for normal text (>= 4.5:1)
+        const ratio = contrastRatio(vars["--fg"], vars["--bg"])
+        expect(ratio, `--fg (${vars["--fg"]}) vs --bg (${vars["--bg"]}) = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(
+            4.5
+        )
     })
 })

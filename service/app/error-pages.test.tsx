@@ -10,7 +10,7 @@ import GlobalError from "./global-error"
 /**
  * Error screen contract tests (404, segment error, global error) that the
  * per-screen tests do not cover: the screens are built from the ds parts
- * (no Reveal, no shadcn Button, no inline hex colours) and keep their
+ * (no shadcn Button, no inline hex colours) and keep their
  * destinations and digest display.
  */
 
@@ -21,10 +21,9 @@ function source(file: string): string {
 }
 
 describe("error screens source", () => {
-    it.each(ERROR_SCREENS)("%s uses neither Reveal nor the shadcn Button", (file) => {
+    it.each(ERROR_SCREENS)("%s does not use the shadcn Button", (file) => {
         const text = source(file)
 
-        expect(text).not.toContain("@/components/animations")
         expect(text).not.toContain("@/components/ui/button")
     })
 

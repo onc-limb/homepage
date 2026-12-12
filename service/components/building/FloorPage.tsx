@@ -10,7 +10,7 @@ export async function FloorPage({ id }: { id: Exclude<FloorId, "rf"> }) {
     const doors = floor.groups.map((group) => ({
         name: group.name,
         plate: groupLine(group, entries.filter((entry) => entry.group === group.slug).length),
-        href: group.href,
+        href: group.url,
     }))
 
     return (

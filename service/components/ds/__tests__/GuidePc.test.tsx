@@ -201,7 +201,7 @@ describe("GuidePc (static)", () => {
             const contact = doors[doors.length - 1]
             expect(contact, "Contact door").toBeDefined()
             expect(contact.textContent?.trim()).toBe("Contact")
-            expect(contact.getAttribute("href")).toBe(findGroup("contact").href)
+            expect(contact.getAttribute("href")).toBe(findGroup("contact").url)
             expect(contact.getAttribute("data-primary")).toBe("true")
             expect(contact.classList.contains("border-ds-accent")).toBe(true)
             expect(doorsWithText(root, "Contact"), "Contact once").toHaveLength(1)

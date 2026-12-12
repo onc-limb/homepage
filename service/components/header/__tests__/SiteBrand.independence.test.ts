@@ -302,18 +302,18 @@ describe("module graph walk", () => {
         // Then every syntax form is captured, so no coupling can slip past the graph walk
         const fixture = [
             'import "@/components/background/particles.css"',
-            'import { X } from "@/components/animations"',
-            'const m = await import("@/components/animations/ParticleBackground")',
-            'const n = require("@/components/animations/canvas-utils")',
+            'import { X } from "@/components/background"',
+            'const m = await import("@/components/background/ParticleBackground")',
+            'const n = require("@/components/background/canvas-utils")',
             '@import url("./particles.css");',
         ].join("\n")
 
         expect(collectSpecifiers(fixture).sort()).toEqual(
             [
                 "./particles.css",
-                "@/components/animations",
-                "@/components/animations/ParticleBackground",
-                "@/components/animations/canvas-utils",
+                "@/components/background",
+                "@/components/background/ParticleBackground",
+                "@/components/background/canvas-utils",
                 "@/components/background/particles.css",
             ].sort()
         )

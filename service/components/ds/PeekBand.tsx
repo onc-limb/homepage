@@ -60,7 +60,7 @@ export function PeekBand({ floor: floorId, group: slug, layout, room, title }: P
     if (room === undefined) {
         selected = layout.rooms.filter((r) => r.group === slug).map((r) => r.id)
         place = [floorTitle(floor), group.name]
-        doors = [back, ...floor.groups.filter((g) => g.slug !== slug).map((g) => ({ label: g.name, href: g.href }))]
+        doors = [back, ...floor.groups.filter((g) => g.slug !== slug).map((g) => ({ label: g.name, href: g.url }))]
     } else {
         const found = layout.rooms.find((r) => r.id === room)
         if (!found) throw new PeekBandInputError(`Room is not on floor ${floorId}: ${room}`)
@@ -72,7 +72,7 @@ export function PeekBand({ floor: floorId, group: slug, layout, room, title }: P
         }
         selected = [room]
         place = [floor.label, group.name, ...(category === undefined ? [] : [category]), title]
-        doors = [{ label: `${group.name}の一覧へ`, href: group.href }, back]
+        doors = [{ label: `${group.name}の一覧へ`, href: group.url }, back]
     }
 
     return (

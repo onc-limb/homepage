@@ -468,15 +468,6 @@ describe("portfolio sources", () => {
             .filter((file) => /\.(ts|tsx)$/.test(file))
             .map((file) => path.join(dir, file))
 
-    it("app/3f/portfolios and components/portfolio do not import components/animations", () => {
-        const files = [...sourceFiles("app/3f/portfolios"), ...sourceFiles("components/portfolio")]
-        expect(files.filter((file) => file.startsWith(path.join("app", "3f", "portfolios"))).length).toBeGreaterThan(0)
-        expect(files.filter((file) => file.startsWith(path.join("components", "portfolio"))).length).toBeGreaterThan(0)
-        for (const file of files) {
-            expect(fs.readFileSync(path.join(SERVICE_ROOT, file), "utf-8"), file).not.toMatch(/components\/animations/)
-        }
-    })
-
     it.each(["app/3f/portfolios/page.tsx", "app/3f/portfolios/[id]/page.tsx"])(
         "%s takes the group from FLOORS instead of writing the URL, name or command",
         (file) => {

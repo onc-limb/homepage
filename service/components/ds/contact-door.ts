@@ -4,5 +4,5 @@ import { findGroup } from "@/lib/building/floors"
 // defined in one place.
 export const CONTACT_DOOR = {
     label: "Contact",
-    href: findGroup("contact").href,
+    href: findGroup("contact").url,
 } as const

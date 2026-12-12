@@ -131,7 +131,7 @@ describe("home Contact door", () => {
         const main = await renderMain()
         const link = contactLink(main)
 
-        expect(link.getAttribute("href")).toBe(findGroup("contact").href)
+        expect(link.getAttribute("href")).toBe(findGroup("contact").url)
         expect(link.getAttribute("data-primary")).toBe("true")
     })
 
@@ -301,11 +301,10 @@ describe("home first screen (the lodge seen from outside)", () => {
 })
 
 describe("home source", () => {
-    it("imports neither lib/stats nor components/animations", () => {
+    it("does not import lib/stats", () => {
         const source = fs.readFileSync(path.resolve(__dirname, "page.tsx"), "utf-8")
 
         expect(source).not.toContain("@/lib/stats")
-        expect(source).not.toContain("@/components/animations")
     })
 
     it("is no longer forced to render dynamically", () => {

@@ -126,7 +126,7 @@ describe("/design component samples", () => {
             expect(block.textContent, "rest of the papers").toMatch(/ほか\s*\d+\s*枚/)
             const contact = block.querySelector<HTMLElement>('[data-primary="true"]')
             expect(contact?.textContent?.trim(), "Contact").toBe("Contact")
-            expect(contact?.getAttribute("href"), "Contact href").toBe(findGroup("contact").href)
+            expect(contact?.getAttribute("href"), "Contact href").toBe(findGroup("contact").url)
             expect(block.querySelectorAll("button[aria-pressed]").length, "searches").toBeGreaterThan(0)
         })
 

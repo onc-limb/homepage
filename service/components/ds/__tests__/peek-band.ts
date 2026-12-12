@@ -77,7 +77,7 @@ export function groupPeek(slug: GroupSlug, layout: FloorLayout): ExpectedPeek {
     const floor = findFloor(group.floor)
     return {
         line: [floorTitle(floor), group.name].join(PEEK_SEPARATOR),
-        doors: [backDoor(slug), ...floor.groups.filter((g) => g.slug !== slug).map((g): [string, string] => [g.name, g.href])],
+        doors: [backDoor(slug), ...floor.groups.filter((g) => g.slug !== slug).map((g): [string, string] => [g.name, g.url])],
         selected: layout.rooms.map((room) => room.group === slug),
         labels: [],
     }
@@ -94,7 +94,7 @@ export function detailPeek(slug: GroupSlug, layout: FloorLayout, roomId: string,
     expect(category.every((label) => label !== undefined), `category label of ${roomId}`).toBe(true)
     return {
         line: [floor.label, group.name, ...category, title].join(PEEK_SEPARATOR),
-        doors: [[`${group.name}の一覧へ`, group.href], backDoor(slug)],
+        doors: [[`${group.name}の一覧へ`, group.url], backDoor(slug)],
         selected: layout.rooms.map((r) => r.id === roomId),
         labels: [room!.name],
     }

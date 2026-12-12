@@ -108,8 +108,8 @@ describe("PeekBand on a group page", () => {
 
     it("has no door to the group itself", () => {
         const hrefs = readPeek(groupBand("skills")).doors.map(([, href]) => href)
-        expect(hrefs).not.toContain(findGroup("skills").href)
-        expect(hrefs).toContain(findGroup("histories").href)
+        expect(hrefs).not.toContain(findGroup("skills").url)
+        expect(hrefs).toContain(findGroup("histories").url)
         expect(hrefs).toContain(findFloor("2f").url)
     })
 
@@ -131,7 +131,7 @@ describe("PeekBand on a detail page", () => {
         expect(readPeek(root)).toEqual(detailPeek("skills", layout, SKILLS_LANGUAGE, "TypeScript"))
         expect(readPeek(root).line).toBe("2F › スキル › プログラミング言語 › TypeScript")
         expect(readPeek(root).doors).toEqual([
-            ["スキルの一覧へ", findGroup("skills").href],
+            ["スキルの一覧へ", findGroup("skills").url],
             ["2F へ戻る", findFloor("2f").url],
         ])
     })

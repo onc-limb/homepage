@@ -14,8 +14,7 @@ export interface FloorGroup {
     roomDescription: string | null // 案内人が読む部屋の説明。roomName が null の分類は持たない（分野の部屋は案内人が組み立てる）
     note: string | null
     command: string // 見出しに添えるコマンド（`$ ` は付けない）
-    url: string // 最終の URL（/<階>/<slug>）
-    href: string // 移行中のリンク先（今の URL）
+    url: string // URL（/<階>/<slug>）
 }
 
 export interface Floor {
@@ -37,10 +36,9 @@ const group = (
     roomDescription: string | null,
     note: string | null,
     command: string,
-    href?: string,
 ): FloorGroup => {
     const url = `/${floor}/${slug}`
-    return { floor, slug, name, roomName, roomDescription, note, command, url, href: href ?? url }
+    return { floor, slug, name, roomName, roomDescription, note, command, url }
 }
 
 export const FLOORS: Floor[] = [
@@ -177,15 +175,7 @@ function resolveFloorUrl(url: string): { floor: FloorId | null; promptPath: stri
     const floor = FLOORS.find((floor) => matchesPath(url, floor.url))
     if (floor) return { floor: floor.id, promptPath }
 
-    const groups = FLOORS.flatMap((floor) => floor.groups).filter((group) => matchesPath(url, group.href))
-    if (groups.length === 0) return { floor: null, promptPath }
-    if (groups.length > 1) throw new Error(`Ambiguous floor for URL: ${url}`)
-    const group = groups[0]
-
-    return {
-        floor: group.floor,
-        promptPath: toVirtualPath(group.url) + url.slice(group.href.length),
-    }
+    return { floor: null, promptPath }
 }
 
 export function floorOfUrl(url: string): FloorId | null {
