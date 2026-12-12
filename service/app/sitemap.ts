@@ -1,11 +1,8 @@
 import { MetadataRoute } from "next"
-import { listPublishedArticles } from "@/lib/articles"
 import { FLOORS, findGroup } from "@/lib/building/floors"
 import { getProjects, listProjects, projectHref } from "@/lib/portfolio"
 import { getSkills } from "@/lib/skills"
 import { hasSkillDetail, skillHref } from "@/lib/skills-meta"
-
-export const dynamic = "force-dynamic"
 
 function latestDate(values: string[]): Date | undefined {
     const timestamps = values.map(Date.parse).filter(Number.isFinite)
@@ -13,12 +10,10 @@ function latestDate(values: string[]): Date | undefined {
     return new Date(Math.max(...timestamps))
 }
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+export default function sitemap(): MetadataRoute.Sitemap {
     const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://onc-limb.com").replace(/\/$/, "")
     const projects = getProjects()
-    const publishedArticles = await listPublishedArticles()
     const portfolioLastModified = latestDate(projects.map((project) => project.updatedAt))
-    const blogLastModified = latestDate(publishedArticles.map((article) => article.updatedAt))
 
     // 静的ページ
     const staticPages: MetadataRoute.Sitemap = [
@@ -63,25 +58,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             changeFrequency: "yearly",
             priority: 0.9,
         },
-        {
-            url: `${baseUrl}/blog`,
-            ...(blogLastModified ? { lastModified: blogLastModified } : {}),
-            changeFrequency: "weekly",
-            priority: 0.9,
-        },
     ]
 
     // ポートフォリオ詳細ページ
     const portfolioPages: MetadataRoute.Sitemap = listProjects(projects).map((project) => ({
         url: `${baseUrl}${projectHref(project)}`,
         lastModified: new Date(project.updatedAt),
-        changeFrequency: "monthly" as const,
-        priority: 0.8,
-    }))
-
-    const articlePages: MetadataRoute.Sitemap = publishedArticles.map((article) => ({
-        url: `${baseUrl}/blog/${article.slug}`,
-        lastModified: new Date(article.updatedAt),
         changeFrequency: "monthly" as const,
         priority: 0.8,
     }))
@@ -93,5 +75,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.8,
     }))
 
-    return [...staticPages, ...portfolioPages, ...articlePages, ...skillPages]
+    return [...staticPages, ...portfolioPages, ...skillPages]
 }

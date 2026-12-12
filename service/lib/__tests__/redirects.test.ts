@@ -3,6 +3,7 @@ import path from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { findFloor, findGroup } from "@/lib/building/floors"
+import { SOCIAL_LINKS } from "@/lib/constants"
 import { PERMANENT_REDIRECTS } from "@/lib/redirects.mjs"
 import nextConfig from "@/next.config.mjs"
 
@@ -11,7 +12,8 @@ import nextConfig from "@/next.config.mjs"
  *
  * Retired URLs are mapped to their new URLs in one module (lib/redirects.mjs),
  * and next.config.mjs only returns that table from redirects(). Each entry is
- * permanent (Next answers 308), and the destinations match the FLOORS values.
+ * permanent (Next answers 308), and the destinations match the FLOORS values
+ * (and, for /blog, the Zenn url in SOCIAL_LINKS).
  */
 
 const SERVICE_ROOT = path.resolve(__dirname, "../..")
@@ -69,7 +71,21 @@ describe("PERMANENT_REDIRECTS", () => {
         expect(matches("/portfolio/:id", "/portfolio/climbinsight")).toBe(true)
     })
 
-    it("holds only these six redirects, each permanent without a status code override", () => {
+    it("sends /blog permanently to the Zenn profile in SOCIAL_LINKS", () => {
+        const zenn = SOCIAL_LINKS.find((link) => link.name === "Zenn")
+        expect(zenn?.url).toBe("https://zenn.dev/onclimb")
+        expect(byOldUrl("/blog")).toEqual([{ source: "/blog", destination: zenn?.url, permanent: true }])
+    })
+
+    it("does not send /blog/<slug> to Zenn, so the Route Handler answers it", () => {
+        // Next matches a source like /blog against the whole path, one segment per :param.
+        const matches = (source: string, pathname: string) =>
+            new RegExp(`^${source.replace(/:[a-z]+/gi, "[^/]+")}$`).test(pathname)
+        expect(PERMANENT_REDIRECTS.filter((entry) => matches(entry.source, "/blog/hello-world"))).toEqual([])
+        expect(PERMANENT_REDIRECTS.filter((entry) => entry.source.startsWith("/blog/"))).toEqual([])
+    })
+
+    it("holds only these seven redirects, each permanent without a status code override", () => {
         expect(PERMANENT_REDIRECTS.map((entry) => entry.source)).toEqual([
             "/contact",
             "/social",
@@ -77,6 +93,7 @@ describe("PERMANENT_REDIRECTS", () => {
             "/skills",
             "/portfolio",
             "/portfolio/:id",
+            "/blog",
         ])
         for (const entry of PERMANENT_REDIRECTS) {
             expect(entry.permanent, entry.source).toBe(true)
@@ -175,10 +192,44 @@ describe("retired pages", () => {
         }
     })
 
-    it("keeps the studio shell, the studio articles pages and the db schema", () => {
-        for (const file of ["app/studio/layout.tsx", "app/studio/page.tsx", "app/studio/articles", "lib/db/schema.ts"]) {
+    it("keeps the studio shell and the db schema", () => {
+        for (const file of ["app/studio/layout.tsx", "app/studio/page.tsx", "lib/db/schema.ts"]) {
             expect(fs.existsSync(path.join(SERVICE_ROOT, file)), file).toBe(true)
         }
+    })
+
+    it("no longer has the blog pages and components, and answers /blog/<slug> with a Route Handler", () => {
+        for (const file of ["app/blog/page.tsx", "app/blog/[slug]/page.tsx", "components/blog"]) {
+            expect(fs.existsSync(path.join(SERVICE_ROOT, file)), file).toBe(false)
+        }
+        expect(fs.existsSync(path.join(SERVICE_ROOT, "app/blog/[slug]/route.ts")), "app/blog/[slug]/route.ts").toBe(
+            true,
+        )
+    })
+
+    it("no longer has the studio articles pages, components and studio-only queries", () => {
+        for (const file of ["app/studio/articles", "components/studio/articles", "lib/articles/queries.ts"]) {
+            expect(fs.existsSync(path.join(SERVICE_ROOT, file)), file).toBe(false)
+        }
+    })
+
+    it("has no import of the removed blog and studio articles modules nor a link to /studio/articles in app, components or lib", () => {
+        const RETIRED_MODULE =
+            /["'](?:@\/|(?:\.{1,2}\/)+)(?:[\w.-]+\/)*?(?:components\/blog|components\/studio\/articles|app\/studio\/articles|articles\/queries)(?:\/[\w.-]+)*["']/
+        const RETIRED_ROUTE = /["'`]\/studio\/articles(?:[/?][^"'`]*)?["'`]/
+        const sourceFiles = ["app", "components", "lib"].flatMap((dir) =>
+            fs
+                .readdirSync(path.join(SERVICE_ROOT, dir), { recursive: true, encoding: "utf-8" })
+                .filter((file) => /\.(ts|tsx|mjs)$/.test(file) && !/\.test\.(ts|tsx)$/.test(file))
+                .map((file) => path.join(dir, file)),
+        )
+        expect(sourceFiles.length).toBeGreaterThan(0)
+
+        const offending = sourceFiles.filter((file) => {
+            const source = fs.readFileSync(path.join(SERVICE_ROOT, file), "utf-8")
+            return RETIRED_MODULE.test(source) || RETIRED_ROUTE.test(source)
+        })
+        expect(offending).toEqual([])
     })
 
     it("has no import of the removed book modules nor a link to the removed book routes in app, components or lib", () => {
