@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 
+import { floorPeek } from "@/components/building/floor-peek"
 import { LogList } from "@/components/ds/LogList"
 import { Page } from "@/components/ds/Page"
 import { findGroup } from "@/lib/building/floors"
@@ -14,7 +15,7 @@ export const metadata: Metadata = createPageMetadata({
     path: group.url,
 })
 
-export default function PortfolioListPage() {
+export default async function PortfolioListPage() {
     const items = listProjects(getProjects()).map((project) => ({
         id: project.id,
         date: projectDate(project),
@@ -24,7 +25,7 @@ export default function PortfolioListPage() {
     }))
     return (
         <main className="flex-1">
-            <Page title={group.name} command={group.command}>
+            <Page title={group.name} command={group.command} peek={await floorPeek(group.slug)}>
                 <LogList items={items} />
             </Page>
         </main>

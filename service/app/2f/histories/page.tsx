@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { floorPeek } from "@/components/building/floor-peek"
 import { Page } from "@/components/ds/Page"
 import { findGroup } from "@/lib/building/floors"
 import { getParsedProfile, listHistories } from "@/lib/profile"
@@ -17,7 +18,7 @@ export default async function HistoriesPage() {
 
     return (
         <main className="flex-1">
-            <Page title={group.name} command={group.command}>
+            <Page title={group.name} command={group.command} peek={await floorPeek(group.slug)}>
                 <ol className="flex flex-col">
                     {listHistories(parsed.career).map((history) => (
                         <li key={history.number} className="flex gap-ds-3 border-t border-ds-border py-ds-3">

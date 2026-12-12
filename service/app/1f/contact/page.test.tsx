@@ -4,6 +4,9 @@ import type { Metadata } from "next"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import { withoutPeekBands } from "@/components/ds/__tests__/render"
+import { expectPeekBandFirst, groupPeek, layoutOn } from "@/components/ds/__tests__/peek-band"
+import { getEntries } from "@/lib/building/entries"
 import { findFloor, findGroup } from "@/lib/building/floors"
 import { CONTACT_EMAIL, SOCIAL_LINKS } from "@/lib/constants"
 import { SITE_NAME } from "@/lib/seo"
@@ -11,8 +14,10 @@ import { SITE_NAME } from "@/lib/seo"
 /**
  * Contact page contract tests (/1f/contact).
  *
- * From the top: the `$ finger onclimb` command, the h1 「連絡先」, then the body.
- * No description under the heading and no peek band. The body starts with a
+ * From the top: the peek band (the 1F map with the contact room selected, the
+ * place line and the doors to 1F and to the other groups of 1F), the
+ * `$ finger onclimb` command, the h1 「連絡先」, then the body.
+ * No description under the heading. The body starts with a
  * KeyValue (name and mail), has one link to the rooftop instead of listing the
  * external links, and holds the contact form.
  */
@@ -66,14 +71,10 @@ describe("contact page /1f/contact frame", () => {
         expect(commandLine(main)).toBeDefined()
     })
 
-    it("puts the command first, with no peek band before it", async () => {
+    it("puts the peek band of the contact group above the command", async () => {
         const main = await renderContact()
-        const command = commandLine(main)
-        const elements = elementsOf(main)
-        const before = elements.slice(0, elements.indexOf(command))
-        for (const el of before) {
-            expect(el.contains(command), `${el.tagName}.${el.className}`).toBe(true)
-        }
+        const layout = layoutOn(group.floor, await getEntries())
+        expectPeekBandFirst(main, commandLine(main), groupPeek(group.slug, layout))
     })
 
     it("has one h1 with the group name, right after the command", async () => {
@@ -136,7 +137,7 @@ describe("contact page /1f/contact body", () => {
     })
 
     it("adds no decoration: no icons, inline styles, rounded corners, shadows or translucency", async () => {
-        const main = await renderContact()
+        const main = withoutPeekBands(await renderContact())
         expect(main.querySelector("svg"), "no icons").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()
         const banned = elementsOf(main)

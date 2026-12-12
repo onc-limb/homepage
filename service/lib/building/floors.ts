@@ -142,6 +142,10 @@ export function findFloor(id: FloorId): Floor {
     return found
 }
 
+export function floorTitle(floor: Floor): string {
+    return `${floor.label} ${floor.name}`
+}
+
 export function findGroup(slug: GroupSlug): FloorGroup {
     for (const floor of FLOORS) {
         const found = floor.groups.find((g) => g.slug === slug)

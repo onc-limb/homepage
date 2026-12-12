@@ -36,6 +36,18 @@ export function guidePcs(root: Element): HTMLElement[] {
     )
 }
 
+/** The peek bands under `root`: PeekBand's root, found by data-part="peek-band". */
+export function peekBands(root: Element): HTMLElement[] {
+    return Array.from(root.querySelectorAll<HTMLElement>('[data-part="peek-band"]'))
+}
+
+/** A copy of `root` without the peek bands, for checks of the page body outside them. */
+export function withoutPeekBands(root: Element): HTMLElement {
+    const copy = root.cloneNode(true) as HTMLElement
+    peekBands(copy).forEach((band) => band.remove())
+    return copy
+}
+
 /** A copy of `root` without the guide PCs and the floor maps, for checks of what lies outside them. */
 export function withoutGuidePcAndMaps(root: Element): HTMLElement {
     const copy = root.cloneNode(true) as HTMLElement

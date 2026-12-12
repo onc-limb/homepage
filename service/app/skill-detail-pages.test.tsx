@@ -7,16 +7,20 @@ import type { ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { floorTitle } from "@/components/building/FloorFrame"
-import { findFloor, findGroup, type FloorGroup } from "@/lib/building/floors"
+import { detailPeek, expectPeekBandFirst, layoutOn, readPeek } from "@/components/ds/__tests__/peek-band"
+import { withoutPeekBands } from "@/components/ds/__tests__/render"
+import { getEntries } from "@/lib/building/entries"
+import { findFloor, findGroup, floorTitle, type FloorGroup } from "@/lib/building/floors"
 import type { SkillSource } from "@/lib/skills"
 import { categoryLabels, hasSkillDetail, levelLabels, listSkillsOnFloor, skillHref, type SkillCategory, type SkillLevel } from "@/lib/skills-meta"
 
 /**
  * Skill detail pages (/2f/skills/[name] and /b1/studies/[name]) contract tests.
  *
- * From the top: the `$ cat ~/<floor>/<group>/<category>/<name>.md` command, the
- * h1 with the skill name, then (no description) a KeyValue with 分野 / レベル /
+ * From the top: the peek band (the floor map with only the category room of the
+ * skill selected and labelled, the place line 「階 › 分類 › 分野 › 名前」 and the
+ * doors to the list and back to the floor), the
+ * `$ cat ~/<floor>/<group>/<category>/<name>.md` command, the h1 with the skill name, then (no description) a KeyValue with 分野 / レベル /
  * 置いてある階, the md body as HashHeading sections (# 経験 with ## subsections,
  * # 知識, # 関連技術, # 関連書籍; empty sections are not shown) and at the end
  * the PagerDoors (previous, back to the list, next) in the order of the list
@@ -243,14 +247,34 @@ describe("skill detail head", () => {
         }
     })
 
-    it("puts nothing before the command (no peek window yet)", async () => {
-        sourcesOverride.value = FIXTURES
-        const main = await renderMain(SKILLS_ROUTE, "golang")
-        const command = elementsOf(main).find((el) => el.tagName === "P" && el.textContent?.startsWith("$ cat "))!
-        const elements = elementsOf(main)
-        for (const el of elements.slice(0, elements.indexOf(command))) {
-            expect(el.contains(command), `${el.tagName}.${el.className}`).toBe(true)
-        }
+    it.each([
+        { route: SKILLS_ROUTE, name: "golang", category: "language" as const, title: "Go" },
+        { route: SKILLS_ROUTE, name: "express", category: "framework" as const, title: "Express" },
+        { route: STUDIES_ROUTE, name: "torch", category: "ml" as const, title: "Torch" },
+    ])(
+        "$route.file $name puts the peek band with only its category room selected above the command",
+        async ({ route, name, category, title }) => {
+            sourcesOverride.value = FIXTURES
+            const main = await renderMain(route, name)
+            const group = groupOf(route)
+            const layout = layoutOn(group.floor, await getEntries())
+            expect(layout.rooms.filter((room) => room.group === group.slug).length, "several category rooms").toBeGreaterThan(1)
+            const command = elementsOf(main).filter((el) => el.tagName === "P" && el.textContent?.startsWith("$ cat "))
+            expect(command).toHaveLength(1)
+            expectPeekBandFirst(main, command[0], detailPeek(group.slug, layout, category, title))
+        },
+    )
+
+    it("with the real TypeScript md, writes the place as in the goal's example", async () => {
+        const main = await renderMain(SKILLS_ROUTE, "typescript")
+        const bands = main.querySelectorAll('[data-part="peek-band"]')
+        expect(bands).toHaveLength(1)
+        const peek = readPeek(bands[0])
+        expect(peek.line).toBe("2F › スキル › プログラミング言語 › TypeScript")
+        expect(peek.doors).toEqual([
+            ["スキルの一覧へ", findGroup("skills").href],
+            ["2F へ戻る", findFloor("2f").url],
+        ])
     })
 
     it("starts the body with the KeyValue, with no description between the h1 and it", async () => {
@@ -383,8 +407,8 @@ describe("skill detail body", () => {
         const main = await renderMain(SKILLS_ROUTE, "golang")
         const items = Array.from(main.querySelectorAll("li")).map((li) => li.textContent?.trim())
         expect(items).toEqual(expect.arrayContaining(["Express", "Ruby", "プログラミング TypeScript"]))
-        // the only links on the page are the pager doors
-        for (const a of Array.from(main.querySelectorAll("a"))) {
+        // outside the peek band's doors, the only links on the page are the pager doors
+        for (const a of Array.from(withoutPeekBands(main).querySelectorAll("a"))) {
             expect(a.closest('nav[aria-label="前後のページ"]'), `${a.textContent} -> ${a.getAttribute("href")}`).not.toBeNull()
         }
     })
@@ -601,7 +625,7 @@ describe("skill detail metadata and sources", () => {
 
     it.each(ROUTES)("$file adds no decoration: no icons, inline styles, rounded corners, shadows or translucency", async (route) => {
         sourcesOverride.value = FIXTURES
-        const main = await renderMain(route, route.slug === "skills" ? "golang" : "torch")
+        const main = withoutPeekBands(await renderMain(route, route.slug === "skills" ? "golang" : "torch"))
         expect(main.querySelector("svg"), "no icons").toBeNull()
         expect(main.querySelector("img"), "no images").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()

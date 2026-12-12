@@ -24,6 +24,7 @@ const COMPONENT_SAMPLES: Array<[string, string]> = [
     ["door-button", "button, a[href]"],
     ["pager-doors", "nav[aria-label] a[href]"],
     ["floor-guide", '[role="group"][aria-label="階"] button[aria-pressed]'],
+    ["peek-band", '[data-part="peek-band"]'],
     ["guide-pc", "section h2"],
     ["lodge-exterior", '[data-part="lodge-exterior"][aria-hidden="true"]'],
 ]
@@ -104,6 +105,18 @@ describe("/design component samples", () => {
             expect(block.querySelectorAll('button[aria-pressed="true"]'), "selected").toHaveLength(1)
             expect(block.querySelector('[data-part="roof"]'), "roof").not.toBeNull()
             expect(block.textContent, "count").toMatch(new RegExp(`${LIT_MARK}\\d`))
+        })
+
+        it("shows PeekBand for a group page and for a detail page", () => {
+            const bands = Array.from(sampleBlock(theme, "peek-band").querySelectorAll('[data-part="peek-band"]'))
+            expect(bands, "two bands").toHaveLength(2)
+            const shown = bands.map((band) => ({
+                selected: band.querySelectorAll('[data-selected="true"]').length,
+                labels: band.querySelectorAll('[data-part="label"]').length,
+            }))
+            // The group sample selects the rooms of the group without labels; the detail sample one labelled room.
+            expect(shown.filter(({ selected, labels }) => selected > 0 && labels === 0), "group").toHaveLength(1)
+            expect(shown.filter(({ selected, labels }) => selected === 1 && labels === 1), "detail").toHaveLength(1)
         })
 
         it("shows GuidePc with the heading, more than five papers and the Contact door", () => {

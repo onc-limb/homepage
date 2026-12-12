@@ -4,6 +4,8 @@ import type { Metadata } from "next"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import { expectPeekBandFirst, groupPeek, layoutOn } from "@/components/ds/__tests__/peek-band"
+import { withoutPeekBands } from "@/components/ds/__tests__/render"
 import { getEntries } from "@/lib/building/entries"
 import { findGroup } from "@/lib/building/floors"
 import { getParsedProfile } from "@/lib/profile"
@@ -11,8 +13,10 @@ import { getParsedProfile } from "@/lib/profile"
 /**
  * Histories page contract tests (/2f/histories).
  *
- * From the top: the `$ ls -tr ~/2f/histories` command, the h1 「経歴」, then the
- * list. No description under the heading and no peek band. Every career item of
+ * From the top: the peek band (the 2F map with the histories room selected, the
+ * place line and the doors to 2F and to the other groups of 2F), the
+ * `$ ls -tr ~/2f/histories` command, the h1 「経歴」, then the list.
+ * No description under the heading. Every career item of
  * docs/profile.md is listed oldest first, each with its two-digit number (the same
  * number as the getEntries() path ~/2f/histories/<nn>-...), its heading and all
  * of its bullets. lib/profile is not mocked: the real profile.md is read.
@@ -69,15 +73,11 @@ function hasExactText(item: Element, text: string): boolean {
 }
 
 describe("histories page /2f/histories frame", () => {
-    it("shows the ls -tr command from FLOORS first, with no peek band before it", async () => {
+    it("shows the ls -tr command from FLOORS under the peek band of the histories group", async () => {
         const main = await renderHistories()
         expect(group.command).toBe("ls -tr ~/2f/histories")
-        const command = commandLine(main)
-        const elements = elementsOf(main)
-        const before = elements.slice(0, elements.indexOf(command))
-        for (const el of before) {
-            expect(el.contains(command), `${el.tagName}.${el.className}`).toBe(true)
-        }
+        const layout = layoutOn(group.floor, await getEntries())
+        expectPeekBandFirst(main, commandLine(main), groupPeek(group.slug, layout))
     })
 
     it("has one h1 with the group name, right after the command", async () => {
@@ -145,7 +145,7 @@ describe("histories page /2f/histories list", () => {
     })
 
     it("adds no decoration: no icons, inline styles, rounded corners, shadows or translucency", async () => {
-        const main = await renderHistories()
+        const main = withoutPeekBands(await renderHistories())
         expect(main.querySelector("svg"), "no icons").toBeNull()
         expect(main.querySelector("img"), "no images").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()
