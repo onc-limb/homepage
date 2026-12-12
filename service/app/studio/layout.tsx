@@ -43,14 +43,6 @@ export default async function StudioLayout({ children }: { children: React.React
                         >
                             Studio
                         </Link>
-                        <nav className="flex items-center gap-2">
-                            <Link
-                                href="/studio/books"
-                                className="rounded-md px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                            >
-                                Books
-                            </Link>
-                        </nav>
                     </div>
                     <div className="flex items-center gap-2">
                         <Button variant="ghost" size="sm" asChild>
