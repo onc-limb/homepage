@@ -30,7 +30,7 @@ describe("HashHeading", () => {
         expect(marker.textContent).toBe("# ")
     })
 
-    // The legacy base CSS colours bare h1-h4 with --fg-strong; the heading must set its own colour.
+    // The heading must set its own colour rather than rely on the page default.
     it.each([2, 3, 4] as const)("sets the ds text colour at level %i", (level) => {
         const root = render(<HashHeading level={level}>見出し</HashHeading>)
         const heading = root.querySelector("h2, h3, h4")!

@@ -219,6 +219,8 @@ homepage の見た目と構成の正本。部品とページは、この仕様�
 | `--ds-map-trunk` | 木の幹 | `#7a5a36` | `#4b3824` |
 | `--ds-map-hill` | 遠くの山の稜線 | `#d3e2b3` | `#182f22` |
 
+ページの地: 全ページの `body` は `background: var(--ds-bg)`・`color: var(--ds-fg)` を持つ（モック `Site.dc.html` の本文と同じ）。`color-scheme` は dark / light のトークンのブロックに置き、入れ子の `[data-theme="light"]` でも light になる。選択色とスクロールバーは指定せず、ブラウザの既定にする。
+
 Tailwind では `ds` の名前空間で使う（`bg-ds-bg` / `text-ds-fg` / `border-ds-border` / `bg-ds-map-wood` など）。
 
 ### 文字
@@ -235,6 +237,8 @@ Tailwind では `ds` の名前空間で使う（`bg-ds-bg` / `text-ds-fg` / `bor
 | `--ds-leading-prose` | 1.9 | 長い本文の行間 |
 | `--ds-measure` | 720px | 長い本文の幅の上限 |
 | `--ds-page-max` | 1240px | ページ枠の幅の上限（左右の余白は 40px、狭い画面は 16px） |
+
+既定の書体: 全ページの `body` は `font-family: var(--ds-font)` を持つ。部品は `font-ds` を明示してよいが、書かなくても `--ds-font` になる。長い本文だけ `font-ds-prose` に切り替える。見出しの base 規則は `margin: 0` だけで、太さ・色・字間は部品のクラスで決める。
 
 Tailwind では `font-ds` / `font-ds-prose` / `text-ds-sm` / `text-ds-base` / `text-ds-lg` / `text-ds-xl` で使う。
 
