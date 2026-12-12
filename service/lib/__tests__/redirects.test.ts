@@ -113,6 +113,14 @@ describe("next.config.mjs redirects()", () => {
         expect(source).toMatch(/from\s+["']\.\/lib\/redirects\.mjs["']/)
         expect(source).not.toMatch(/destination\s*:/)
     })
+
+    it("no longer has the images settings nor the mermaid resolveAlias, and keeps the @libsql/client alias", () => {
+        expect(nextConfig).not.toHaveProperty("images")
+        const source = fs.readFileSync(path.join(SERVICE_ROOT, "next.config.mjs"), "utf-8")
+        expect(source).not.toMatch(/mermaid/i)
+        expect(source).not.toMatch(/\bimages\s*:/)
+        expect(source).toMatch(/['"]@libsql\/client['"]\s*:\s*['"]\.\/loaders\/empty-module\.js['"]/)
+    })
 })
 
 describe("retired pages", () => {
@@ -192,10 +200,25 @@ describe("retired pages", () => {
         }
     })
 
-    it("keeps the studio shell and the db schema", () => {
-        for (const file of ["app/studio/layout.tsx", "app/studio/page.tsx", "lib/db/schema.ts"]) {
-            expect(fs.existsSync(path.join(SERVICE_ROOT, file)), file).toBe(true)
+    it("no longer has the studio, so /studio is not found, and keeps the db schema", () => {
+        expect(fs.existsSync(path.join(SERVICE_ROOT, "app/studio")), "app/studio").toBe(false)
+        // Nothing else answers /studio: no redirect, and no dynamic segment or route group at the app root.
+        expect(PERMANENT_REDIRECTS.filter((entry) => entry.source.startsWith("/studio"))).toEqual([])
+        const catchAll = fs
+            .readdirSync(path.join(SERVICE_ROOT, "app"))
+            .filter((entry) => entry.startsWith("[") || entry.startsWith("("))
+        expect(catchAll).toEqual([])
+        expect(fs.existsSync(path.join(SERVICE_ROOT, "lib/db/schema.ts")), "lib/db/schema.ts").toBe(true)
+    })
+
+    it("no longer has the NextAuth config nor its route handler", () => {
+        for (const file of ["lib/auth.ts", "app/api/auth"]) {
+            expect(fs.existsSync(path.join(SERVICE_ROOT, file)), file).toBe(false)
         }
+    })
+
+    it("no longer has the shadcn ui components", () => {
+        expect(fs.existsSync(path.join(SERVICE_ROOT, "components/ui")), "components/ui").toBe(false)
     })
 
     it("no longer has the blog pages and components, and answers /blog/<slug> with a Route Handler", () => {
@@ -249,5 +272,77 @@ describe("retired pages", () => {
             return RETIRED_MODULE.test(source) || RETIRED_ROUTE.test(source)
         })
         expect(offending).toEqual([])
+    })
+
+    it("has no import of the removed auth and ui modules nor a link to /studio or /api/auth in app, components or lib", () => {
+        const RETIRED_MODULE =
+            /["'](?:next-auth(?:\/[\w.-]+)*|(?:@\/|(?:\.{1,2}\/)+)(?:[\w.-]+\/)*?(?:lib\/auth|components\/ui(?:\/[\w.-]+)*))["']/
+        const RETIRED_ROUTE = /["'`]\/(?:studio|api\/auth)(?:[/?][^"'`]*)?["'`]/
+        const sourceFiles = ["app", "components", "lib"].flatMap((dir) =>
+            fs
+                .readdirSync(path.join(SERVICE_ROOT, dir), { recursive: true, encoding: "utf-8" })
+                .filter((file) => /\.(ts|tsx|mjs)$/.test(file) && !/\.test\.(ts|tsx)$/.test(file))
+                .map((file) => path.join(dir, file)),
+        )
+        expect(sourceFiles.length).toBeGreaterThan(0)
+
+        const offending = sourceFiles.filter((file) => {
+            const source = fs.readFileSync(path.join(SERVICE_ROOT, file), "utf-8")
+            return RETIRED_MODULE.test(source) || RETIRED_ROUTE.test(source)
+        })
+        expect(offending).toEqual([])
+    })
+})
+
+describe("retired dependencies", () => {
+    const RETIRED_DEPENDENCIES = [
+        "next-auth",
+        "mermaid",
+        "react-hook-form",
+        "@hookform/resolvers",
+        "@radix-ui/react-alert-dialog",
+        "@radix-ui/react-avatar",
+        "@radix-ui/react-checkbox",
+        "@radix-ui/react-dialog",
+        "@radix-ui/react-dropdown-menu",
+        "@radix-ui/react-label",
+        "@radix-ui/react-navigation-menu",
+        "@radix-ui/react-popover",
+        "@radix-ui/react-select",
+        "@radix-ui/react-separator",
+        "@radix-ui/react-slot",
+        "@radix-ui/react-tabs",
+        "class-variance-authority",
+        "cmdk",
+        "lucide-react",
+        "clsx",
+        "tailwind-merge",
+    ]
+
+    it("no longer lists the auth, mermaid, form and ui dependencies nor the mermaid>katex override in package.json", () => {
+        const pkg = JSON.parse(fs.readFileSync(path.join(SERVICE_ROOT, "package.json"), "utf-8")) as {
+            dependencies?: Record<string, string>
+            devDependencies?: Record<string, string>
+            pnpm?: { overrides?: Record<string, string> }
+        }
+        const listed = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })
+        expect(listed.filter((name) => RETIRED_DEPENDENCIES.includes(name))).toEqual([])
+        expect(Object.keys(pkg.pnpm?.overrides ?? {})).not.toContain("mermaid>katex")
+        // The packages the remaining code still uses stay.
+        for (const name of ["next", "react", "drizzle-orm", "zod"]) {
+            expect(listed, name).toContain(name)
+        }
+    })
+
+    it("no longer lists them nor the mermaid>katex override in pnpm-lock.yaml", () => {
+        const lockfile = fs.readFileSync(path.join(SERVICE_ROOT, "pnpm-lock.yaml"), "utf-8")
+        // The overrides and the direct dependencies of the app sit before the resolved packages.
+        const head = lockfile.slice(0, lockfile.indexOf("\npackages:"))
+        expect(head).toContain("importers:")
+        expect(head).not.toMatch(/^\s*mermaid>katex:/m)
+        const direct = RETIRED_DEPENDENCIES.filter((name) =>
+            new RegExp(`^\\s+'?${name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}'?:\\s*$`, "m").test(head),
+        )
+        expect(direct).toEqual([])
     })
 })

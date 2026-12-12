@@ -82,6 +82,8 @@
 
 ## 6. 認証・認可
 
+> 撤去済み: studio と NextAuth（`lib/auth.ts`・`/api/auth`）は homepage リニューアル job 24 で削除した。以下は当時の設計の記録で、現在は使わない。
+
 - NextAuth.js v5 (Auth.js) + GitHub Provider
 - 環境変数 `ALLOWED_GITHUB_ID` で自分のGitHubアカウントIDのみ許可
 - signInコールバックで許可されたユーザー以外を拒否

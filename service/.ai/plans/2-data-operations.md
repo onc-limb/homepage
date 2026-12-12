@@ -144,6 +144,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
 **環境変数（追加分）:**
 
+> 撤去済み: 認証は homepage リニューアル job 24 で削除した。以下の環境変数はもう使わない。
+
 ```
 AUTH_SECRET=...
 AUTH_GITHUB_ID=...

@@ -91,9 +91,7 @@
 }
 
 /* Also matched on non-root elements so a subtree can opt into the light
-   palette regardless of the site theme. /studio uses this: its layout is
-   built on light surfaces, so it carries data-theme="light" and overrides
-   the custom properties for its own subtree. */
+   palette regardless of the site theme. */
 :root[data-theme="light"],
 [data-theme="light"] {
     color-scheme: light;

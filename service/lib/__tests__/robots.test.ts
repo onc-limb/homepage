@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-vi.mock("@/lib/auth", () => ({
-    auth: vi.fn(),
-    signOut: vi.fn(),
-}))
-
 import robots from "@/app/robots"
-import { metadata as studioMetadata } from "@/app/studio/layout"
 import { getGoogleSiteVerification } from "@/lib/seo"
 
 afterEach(() => {
@@ -14,21 +8,14 @@ afterEach(() => {
 })
 
 describe("robots", () => {
-    it("allows public pages and blocks private application routes", () => {
+    it("allows public pages and blocks the api routes", () => {
         expect(robots()).toEqual({
             rules: {
                 userAgent: "*",
                 allow: "/",
-                disallow: ["/studio", "/api"],
+                disallow: ["/api"],
             },
             sitemap: "https://onc-limb.com/sitemap.xml",
-        })
-    })
-
-    it("prevents studio pages from being indexed or followed", () => {
-        expect(studioMetadata.robots).toMatchObject({
-            index: false,
-            follow: false,
         })
     })
 })
