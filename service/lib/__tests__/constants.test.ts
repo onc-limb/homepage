@@ -10,7 +10,7 @@ import { NAV_ITEMS, SOCIAL_LINKS } from "@/lib/constants"
  * The header nav, the mobile nav and the footer page list use NAV_ITEMS.
  * The navigation is 案内 (the site root) and the five floors from FLOORS,
  * each shown as "<label> <navName>".
- * Books and Blog stay out of the navigation (their pages stay reachable by URL).
+ * Books and Blog stay out of the navigation (the Blog page stays reachable by URL; the Books page is removed).
  */
 describe("NAV_ITEMS", () => {
     it("has 6 entries: 案内 and the five floors", () => {
@@ -42,7 +42,7 @@ describe("NAV_ITEMS", () => {
     })
 
     it.each(["/books", "/blog"])("does not include the %s entry", (href) => {
-        // Given Books and Blog are dropped from the navigation (the pages stay)
+        // Given Books and Blog are dropped from the navigation
         // When NAV_ITEMS is searched by href and by label
         // Then neither form of the entry is present
         expect(NAV_ITEMS.find((item) => item.href === href)).toBeUndefined()

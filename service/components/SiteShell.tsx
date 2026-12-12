@@ -12,7 +12,7 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
         return <>{children}</>
     }
 
-    // /books と /blog はナビから外すが、ページ自体は残す。
+    // /blog はナビから外すが、ページ自体は残す（/books のページは撤去済み）。
     return (
         <>
             <Header />

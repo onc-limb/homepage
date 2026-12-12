@@ -76,7 +76,6 @@ describe("sitemap", () => {
             "https://onc-limb.com/b1/studies",
             "https://onc-limb.com/3f/portfolios",
             "https://onc-limb.com/1f/contact",
-            "https://onc-limb.com/books",
             "https://onc-limb.com/blog",
             // newest first, in the order of the list page
             "https://onc-limb.com/3f/portfolios/project-b",
@@ -163,6 +162,14 @@ describe("sitemap", () => {
             .filter((pathname) => pathname.startsWith(prefix))
 
         expect(detailPaths).toEqual(listProjects(projects).map(projectHref))
+    })
+
+    it("drops the retired /books page", async () => {
+        const entries = await sitemap()
+        const paths = entries.map((entry) => new URL(entry.url).pathname)
+
+        expect(paths).not.toContain("/books")
+        expect(paths.filter((pathname) => pathname.startsWith("/books/"))).toEqual([])
     })
 
     it("does not list the /design token showcase", async () => {

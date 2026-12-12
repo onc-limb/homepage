@@ -145,4 +145,58 @@ describe("retired pages", () => {
             expect(fs.existsSync(path.join(SERVICE_ROOT, "app/1f/contact", file)), file).toBe(true)
         }
     })
+
+    it("no longer has the app/books route and does not redirect /books", () => {
+        expect(fs.existsSync(path.join(SERVICE_ROOT, "app/books")), "app/books").toBe(false)
+        expect(
+            PERMANENT_REDIRECTS.filter((entry) => entry.source === "/books" || entry.source.startsWith("/books/")),
+        ).toEqual([])
+    })
+
+    it("no longer has the book components", () => {
+        expect(fs.existsSync(path.join(SERVICE_ROOT, "components/books")), "components/books").toBe(false)
+    })
+
+    it("no longer has the studio book pages nor the /api/books and /api/tags routes", () => {
+        for (const dir of ["app/studio/books", "app/api/books", "app/api/tags"]) {
+            expect(fs.existsSync(path.join(SERVICE_ROOT, dir)), dir).toBe(false)
+        }
+    })
+
+    it("no longer has the book data access, types, validation, mock data and OGP fetcher in lib", () => {
+        for (const file of [
+            "lib/books.ts",
+            "lib/types/book.ts",
+            "lib/validations/book.ts",
+            "lib/mock/books.json",
+            "lib/ogp.ts",
+        ]) {
+            expect(fs.existsSync(path.join(SERVICE_ROOT, file)), file).toBe(false)
+        }
+    })
+
+    it("keeps the studio shell, the studio articles pages and the db schema", () => {
+        for (const file of ["app/studio/layout.tsx", "app/studio/page.tsx", "app/studio/articles", "lib/db/schema.ts"]) {
+            expect(fs.existsSync(path.join(SERVICE_ROOT, file)), file).toBe(true)
+        }
+    })
+
+    it("has no import of the removed book modules nor a link to the removed book routes in app, components or lib", () => {
+        const RETIRED_MODULE =
+            /["'](?:@\/|(?:\.{1,2}\/)+)(?:[\w.-]+\/)*?(?:lib\/books|lib\/ogp|types\/book|validations\/book|components\/books(?:\/[\w.-]+)*|mock\/books\.json)["']/
+        const RETIRED_ROUTE = /["'`]\/(?:books|studio\/books|api\/books|api\/tags)(?:[/?][^"'`]*)?["'`]/
+        const sourceFiles = ["app", "components", "lib"].flatMap((dir) =>
+            fs
+                .readdirSync(path.join(SERVICE_ROOT, dir), { recursive: true, encoding: "utf-8" })
+                .filter((file) => /\.(ts|tsx|mjs)$/.test(file) && !/\.test\.(ts|tsx)$/.test(file))
+                .map((file) => path.join(dir, file)),
+        )
+        expect(sourceFiles.length).toBeGreaterThan(0)
+
+        const offending = sourceFiles.filter((file) => {
+            const source = fs.readFileSync(path.join(SERVICE_ROOT, file), "utf-8")
+            return RETIRED_MODULE.test(source) || RETIRED_ROUTE.test(source)
+        })
+        expect(offending).toEqual([])
+    })
 })
