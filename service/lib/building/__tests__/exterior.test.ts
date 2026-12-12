@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { lodgeEntrance, lodgeExteriorGeometry } from "@/lib/building/exterior"
+import { lodgeEntrance, lodgeExteriorGeometry, WINDOW_COUNTS } from "@/lib/building/exterior"
 import { FLOORS, findFloor } from "@/lib/building/floors"
 import { layoutFloor, projectTopDown, type Point } from "@/lib/building/layout"
 
@@ -56,6 +56,41 @@ describe("lodgeExteriorGeometry()", () => {
 
     it("keeps the two sizes apart: they are not the same shape", () => {
         expect(lodgeExteriorGeometry("narrow").aspectRatio).not.toBeCloseTo(lodgeExteriorGeometry("wide").aspectRatio, 2)
+    })
+})
+
+// The faces are box-border with a 2px edge; absolute children are placed inside it (the padding box).
+const FACE_EDGE_PX = 2
+
+describe("lodgeExteriorGeometry() windows", () => {
+    it.each(SIZE_NAMES)("places the %s windows where the mock does, inside the 2px edge of each face", (size) => {
+        const s = SIZES[size]
+        const g = lodgeExteriorGeometry(size)
+        for (const face of ["light", "shade"] as const) {
+            const faceWidth = g.walls[face][0].width * s.width
+            const innerWidth = faceWidth - 2 * FACE_EDGE_PX
+            const innerHeight = s.floorHeight - 2 * FACE_EDGE_PX
+            const count = WINDOW_COUNTS[face]
+            expect(g.windows[face]).toHaveLength(count)
+            g.windows[face].forEach((box, k) => {
+                // Maze.dc.html wins(fw, n): x = fw * (k + 0.5) / n - fw * 0.05, y = SH * 0.26, w = fw * 0.1, h = SH * 0.42
+                const mock = {
+                    left: (faceWidth * (k + 0.5)) / count - faceWidth * 0.05,
+                    top: s.floorHeight * 0.26,
+                    width: faceWidth * 0.1,
+                    height: s.floorHeight * 0.42,
+                }
+                const px = {
+                    left: box.left * innerWidth,
+                    top: box.top * innerHeight,
+                    width: box.width * innerWidth,
+                    height: box.height * innerHeight,
+                }
+                for (const key of ["left", "top", "width", "height"] as const) {
+                    expect(Math.abs(px[key] - mock[key]), `${face} ${k} ${key}: ${px[key]} vs ${mock[key]}`).toBeLessThanOrEqual(0.01)
+                }
+            })
+        }
     })
 })
 

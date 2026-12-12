@@ -19,9 +19,6 @@ type LodgeExteriorProps = {
 
 // atan(0.5): the lean that makes the two faces read as one box seen from above.
 const WALL_SKEW_DEG = 26.565
-// Wooden faces carry lit windows: four on the light face, three on the shade face.
-const WINDOW_COUNTS = { light: 4, shade: 3 } as const
-const WINDOW = { inset: 0.05, top: 0.26, width: 0.1, height: 0.42 } as const
 // 32 joints at ds-space-4 (24px) cover the terrace even at the wide size.
 const TERRACE_PLANK_COUNT = 32
 
@@ -48,18 +45,13 @@ const boxStyle = (box: FractionBox): CSSProperties => ({
 })
 const skew = (face: "light" | "shade") => `skewY(${face === "light" ? WALL_SKEW_DEG : -WALL_SKEW_DEG}deg)`
 
-function windowsOf(count: number): ReactElement[] {
-    return Array.from({ length: count }, (_, i) => (
+function windowsOf(boxes: FractionBox[]): ReactElement[] {
+    return boxes.map((box, i) => (
         <span
             key={i}
             data-part="window"
             className={`absolute box-border bg-ds-map-lit ${MAP_EDGE}`}
-            style={{
-                left: percent((i + 0.5) / count - WINDOW.inset),
-                top: percent(WINDOW.top),
-                width: percent(WINDOW.width),
-                height: percent(WINDOW.height),
-            }}
+            style={boxStyle(box)}
         />
     ))
 }
@@ -148,7 +140,7 @@ function Drawing({
                         className={`absolute box-border ${MAP_EDGE} ${floor.fill[face]}`}
                         style={{ ...boxStyle(g.walls[face][row]), transform: skew(face), transformOrigin: "0 0" }}
                     >
-                        {floor.fill.windows ? windowsOf(WINDOW_COUNTS[face]) : null}
+                        {floor.fill.windows ? windowsOf(g.windows[face]) : null}
                     </span>
                 ))
             )}

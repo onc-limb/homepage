@@ -33,6 +33,13 @@ const DOOR = { inset: 0.44, width: 0.12, top: 0.3, height: 0.7 } as const
 const DOOR_FRAME_PX = 2
 // Entering zooms in five times, toward the door (Maze.dc.html 641: scale(5)).
 const ENTER_SCALE = 5
+// Wooden faces carry lit windows: four on the light face, three on the shade face (Maze.dc.html wins).
+export const WINDOW_COUNTS: Record<WallFace, number> = { light: 4, shade: 3 }
+// Ratios of the face width / a floor height.
+const WINDOW = { inset: 0.05, top: 0.26, width: 0.1, height: 0.42 } as const
+// The faces are box-border with a 2px edge (MAP_EDGE), and absolute children are placed in the padding box,
+// so the windows are fractions of the face's inside.
+const FACE_EDGE_PX = 2
 
 // Conifers around the lodge [x, y, size, front?] and ridges behind it [x, y, w, h],
 // as fractions of the drawing's width / height, from Maze.dc.html TREES / HILLS.
@@ -75,6 +82,8 @@ export type LodgeExteriorGeometry = {
     terrace: FractionBox
     /** One box per walled floor, in the order of WALLED_FLOORS, for each face. */
     walls: Record<WallFace, FractionBox[]>
+    /** The windows of a wooden face, as fractions of the inside of that face (within its 2px edge). */
+    windows: Record<WallFace, FractionBox[]>
     towerWalls: Record<WallFace, FractionBox>
     towerTop: FractionBox
     door: FractionBox
@@ -132,6 +141,19 @@ export function lodgeExteriorGeometry(size: LodgeSize): LodgeExteriorGeometry {
             })
         )
 
+    const windowBoxes = (face: WallFace): FractionBox[] => {
+        const faceWidth = faceEdge[face].width
+        const count = WINDOW_COUNTS[face]
+        const innerWidth = faceWidth - 2 * FACE_EDGE_PX
+        const innerHeight = s.floorHeight - 2 * FACE_EDGE_PX
+        return Array.from({ length: count }, (_, i) => ({
+            left: ((faceWidth * (i + 0.5)) / count - faceWidth * WINDOW.inset) / innerWidth,
+            top: (s.floorHeight * WINDOW.top) / innerHeight,
+            width: (faceWidth * WINDOW.width) / innerWidth,
+            height: (s.floorHeight * WINDOW.height) / innerHeight,
+        }))
+    }
+
     const towerLeft = place({ x: stairs.x, y: stairs.y + stairs.h })
     const towerFront = place({ x: stairs.x + stairs.w, y: stairs.y + stairs.h })
     const towerHeight = s.floorHeight * TOWER_HEIGHT_RATIO
@@ -150,6 +172,7 @@ export function lodgeExteriorGeometry(size: LodgeSize): LodgeExteriorGeometry {
         })),
         terrace: plate(building),
         walls: { light: wallRows("light"), shade: wallRows("shade") },
+        windows: { light: windowBoxes("light"), shade: windowBoxes("shade") },
         towerWalls: {
             light: fraction({
                 left: towerLeft.x,
