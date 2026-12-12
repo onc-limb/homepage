@@ -116,6 +116,20 @@ describe("GET /blog/[slug]", () => {
         }
     })
 
+    it("answers 404 for a published article whose canonicalUrl is not an absolute http(s) URL", async () => {
+        const urls = { "a-path": "/b1/studies", "bare-host": "zenn.dev/onclimb", blank: "   ", "other-scheme": "mailto:a@example.com" }
+        for (const [slug, canonicalUrl] of Object.entries(urls)) {
+            await insertArticle({ slug, status: "published", canonicalUrl })
+        }
+
+        for (const slug of Object.keys(urls)) {
+            const response = await requestSlug(slug)
+
+            expect(response.status, slug).toBe(404)
+            expect(response.headers.get("location"), slug).toBeNull()
+        }
+    })
+
     it("lets a database failure propagate instead of answering 404", async () => {
         const fail = () => {
             throw new Error("database unavailable")

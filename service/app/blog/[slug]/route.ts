@@ -5,7 +5,9 @@ import { getPublishedArticleBySlug } from "@/lib/articles"
  * 記事だけを canonicalUrl へ恒久リダイレクトし、それ以外は 404 を返す。
  */
 function hasCanonicalUrl(canonicalUrl: string | null): canonicalUrl is string {
-    return canonicalUrl !== null && canonicalUrl !== ""
+    if (canonicalUrl === null) return false
+    // Only an absolute http(s) URL can be redirected to; anything else (a path, a bare host) would throw.
+    return URL.canParse(canonicalUrl) && /^https?:$/.test(new URL(canonicalUrl).protocol)
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
