@@ -177,12 +177,7 @@ describe("/design page", () => {
                 const style = el.getAttribute("style") ?? ""
                 // No element, LodgeExterior included, may hard-code a colour inline.
                 expect(style).not.toMatch(/#[0-9a-fA-F]{3,8}|rgba?\(|hsla?\(/)
-                // LodgeExterior is a fixed-geometry drawing whose leaf positions come
-                // straight from the mock (Maze.dc.html), so only its subtree may carry
-                // length units inline; the rest of the page stays free of them.
-                if (el.closest('[data-part="lodge-exterior"]') === null) {
-                    expect(style).not.toMatch(/\d(px|rem|em)\b/)
-                }
+                expect(style).not.toMatch(/\d(px|rem|em)\b/)
             }
         })
     })

@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest"
 import { FLOORS, findFloor } from "@/lib/building/floors"
 import { layoutFloor, projectTopDown, TOP_DOWN_TRANSFORM, type Point } from "@/lib/building/layout"
 
+import { lodgeEntrance } from "@/lib/building/exterior"
+
 import { LodgeExterior } from "../LodgeExterior"
+import { DOOR_OPEN_TRANSITION, LODGE_ZOOM_TRANSITION } from "../motion-styles"
 import { TRIANGLE_CLIP } from "../surface-styles"
 import { render } from "./render"
 
@@ -13,8 +16,14 @@ import { render } from "./render"
  *
  * Plan: components/ds/LodgeExterior.tsx は山荘を外から見た絵を、地図と同じ見下ろしの角度で CSS の変形だけで描く。
  *   屋上のテラス（板張り）・壁を持つ階ごとの 2 面の壁（木は窓あり、B1 は石で窓なし）・1F の入口の扉・階段の塔屋、
- *   奥の山の稜線 3 つと、奥 10 本・手前 6 本の針葉樹。props は door（closed / open）と size（desktop / narrow）。
+ *   奥の山の稜線 3 つと、奥 10 本・手前 6 本の針葉樹。props は door（closed / open）、size（narrow / wide）、entering。
  *   全体を aria-hidden にする。寸法・式はモック Maze.dc.html の X と定数 TREES / HILLS から。
+ *
+ * 割合と aspect-ratio で描く（ADR-0001、order.md 制約「外観は md で narrow / wide を切り替える」）:
+ *   外枠は w-full と maxWidth（max-w-ds-lodge / max-w-ds-lodge-narrow）、style は aspect-ratio だけ。
+ *   部品の位置と大きさは枠に対する % で、モックの px の式 ÷ モックの幅・高さ × 100 と一致する。
+ *   size を省くと narrow（md:hidden）と wide（hidden md:block）の 2 組を描き、md で切り替える。
+ *   entering のときだけ、外枠が扉の中心（lodgeEntrance）へ寄り、扉の葉が開く。値は motion-styles の名前付きの値。
  *
  * DOM の目印（計画で決めたもの）:
  *   外枠: data-part="lodge-exterior" / data-size / data-door / aria-hidden
@@ -42,7 +51,7 @@ const HILLS: ReadonlyArray<readonly [number, number, number, number]> = [
 ]
 
 const SIZES = {
-    desktop: { width: 1000, height: 780, scale: 0.8, floorHeight: 96, treeWidth: 70, treeHeight: 120 },
+    wide: { width: 1000, height: 780, scale: 0.8, floorHeight: 96, treeWidth: 70, treeHeight: 120 },
     narrow: { width: 358, height: 400, scale: 0.36, floorHeight: 46, treeWidth: 30, treeHeight: 52 },
 } as const
 type Size = keyof typeof SIZES
@@ -80,44 +89,109 @@ function parts(root: Element, part: string): HTMLElement[] {
     return Array.from(root.querySelectorAll<HTMLElement>(`[data-part="${part}"]`))
 }
 
-function box(el: HTMLElement) {
+/** A length written as a percentage of the frame, as mock px of the `size` drawing. */
+function percentOf(value: string, total: number, label: string): number {
+    expect(value, `${label} is a percentage`).toMatch(/^-?[\d.]+(e-?\d+)?%$/)
+    return (parseFloat(value) / 100) * total
+}
+
+/** The box of a part placed in the frame, converted back to the mock's px of the `size` drawing. */
+function box(el: HTMLElement, size: Size) {
+    const s = SIZES[size]
     return {
-        left: parseFloat(el.style.left),
-        top: parseFloat(el.style.top),
-        width: parseFloat(el.style.width),
-        height: parseFloat(el.style.height),
+        left: percentOf(el.style.left, s.width, "left"),
+        top: percentOf(el.style.top, s.height, "top"),
+        width: percentOf(el.style.width, s.width, "width"),
+        height: percentOf(el.style.height, s.height, "height"),
     }
 }
+
+/** The aspect-ratio written on the element (`1.28` or `1000 / 780`). */
+function aspectRatio(el: HTMLElement): number {
+    const match = (el.getAttribute("style") ?? "").match(/aspect-ratio:\s*([^;]+)/)
+    expect(match, "aspect-ratio in style").not.toBeNull()
+    const [a, b] = match![1].split("/").map((v) => Number(v.trim()))
+    return b === undefined ? a : a / b
+}
+
+/** A CSS value as jsdom keeps it, so that a written value compares with a named one. */
+function cssValue(property: "transition" | "transform", value: string): string {
+    const probe = document.createElement("div")
+    probe.style[property] = value
+    return probe.style[property]
+}
+
+const roots = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll<HTMLElement>('[data-part="lodge-exterior"]'))
 
 const has = (el: Element, cls: string) => el.classList.contains(cls)
 const near = (actual: number, expected: number, label: string, tolerance = 0.5) =>
     expect(Math.abs(actual - expected), `${label}: ${actual} vs ${expected}`).toBeLessThanOrEqual(tolerance)
 
-const draw = (props: Parameters<typeof LodgeExterior>[0] = {}) => exterior(render(<LodgeExterior {...props} />))
+const draw = (props: Parameters<typeof LodgeExterior>[0] = {}) =>
+    exterior(render(<LodgeExterior size="wide" {...props} />))
 
 // ---- テスト ----
 
+const MAX_WIDTH_CLASS: Record<Size, string> = { wide: "max-w-ds-lodge", narrow: "max-w-ds-lodge-narrow" }
+
 describe("LodgeExterior frame", () => {
-    it.each(SIZE_NAMES)("sizes the %s drawing to the mock's width and height", (size) => {
+    it.each(SIZE_NAMES)("gives the %s drawing the full width up to its named max width, at the mock's aspect ratio", (size) => {
         const root = draw({ size })
         expect(root.getAttribute("data-size")).toBe(size)
-        expect(parseFloat(root.style.width), "width").toBe(SIZES[size].width)
-        expect(parseFloat(root.style.height), "height").toBe(SIZES[size].height)
+        expect(has(root, "w-full"), "w-full").toBe(true)
+        expect(has(root, MAX_WIDTH_CLASS[size]), MAX_WIDTH_CLASS[size]).toBe(true)
+        const other = SIZE_NAMES.filter((n) => n !== size).map((n) => MAX_WIDTH_CLASS[n])
+        for (const cls of other) expect(has(root, cls), `not ${cls}`).toBe(false)
+        expect(aspectRatio(root)).toBeCloseTo(SIZES[size].width / SIZES[size].height, 4)
+        expect(root.style.width, "no fixed width").toBe("")
+        expect(root.style.height, "no fixed height").toBe("")
     })
 
-    it("draws the desktop size with a closed door by default", () => {
-        const root = draw()
-        expect(root.getAttribute("data-size")).toBe("desktop")
-        expect(root.getAttribute("data-door")).toBe("closed")
+    it.each(SIZE_NAMES)("writes no length unit in any style of the %s drawing", (size) => {
+        for (const door of ["closed", "open"] as const) {
+            for (const entering of [false, true]) {
+                const root = draw({ size, door, entering })
+                for (const el of [root, ...Array.from(root.querySelectorAll<HTMLElement>("[style]"))]) {
+                    const style = el.getAttribute("style") ?? ""
+                    expect(style, `${size} ${door} entering=${entering}: ${el.dataset.part ?? el.tagName}`).not.toMatch(
+                        /\d(px|rem|em|vw|vh)\b/
+                    )
+                }
+            }
+        }
+    })
+
+    it("switches between the narrow and the wide drawing at md when no size is given", () => {
+        const container = render(<LodgeExterior />)
+        const drawn = roots(container)
+        expect(drawn.map((r) => r.getAttribute("data-size")), "narrow then wide").toEqual(["narrow", "wide"])
+        const [narrow, wide] = drawn
+        expect(has(narrow, "md:hidden"), "narrow hides from md").toBe(true)
+        expect(has(narrow, "hidden"), "narrow shows below md").toBe(false)
+        expect(has(wide, "hidden") && has(wide, "md:block"), "wide shows from md").toBe(true)
+        for (const root of drawn) expect(root.getAttribute("data-door"), "closed door by default").toBe("closed")
+    })
+
+    it("draws one size only, without the md switch, when the size is given", () => {
+        for (const size of SIZE_NAMES) {
+            const drawn = roots(render(<LodgeExterior size={size} />))
+            expect(drawn, size).toHaveLength(1)
+            expect(has(drawn[0], "md:hidden") || has(drawn[0], "md:block"), `${size} no md switch`).toBe(false)
+        }
     })
 
     it("hides the whole drawing from assistive tech and has nothing to read or press", () => {
-        const container = render(<LodgeExterior />)
-        const root = exterior(container)
-        expect(container.firstElementChild, "aria-hidden on the outermost element").toBe(root)
-        expect(root.getAttribute("aria-hidden")).toBe("true")
-        expect(root.querySelector("button, a, input, [tabindex], [role]"), "interactive").toBeNull()
-        expect(root.textContent?.trim(), "text").toBe("")
+        for (const element of [<LodgeExterior key="both" />, <LodgeExterior key="wide" size="wide" />]) {
+            const container = render(element)
+            const drawn = roots(container)
+            expect(Array.from(container.children), "aria-hidden on the outermost elements").toEqual(drawn)
+            for (const root of drawn) {
+                expect(root.getAttribute("aria-hidden")).toBe("true")
+                expect(root.querySelector("button, a, input, [tabindex], [role]"), "interactive").toBeNull()
+                expect(root.textContent?.trim(), "text").toBe("")
+            }
+        }
     })
 })
 
@@ -178,12 +252,12 @@ describe("LodgeExterior walls", () => {
         WALLED.forEach((floor, k) => {
             const light = walls.find((w) => w.dataset.floor === floor.id && w.dataset.face === "light")!
             const shade = walls.find((w) => w.dataset.floor === floor.id && w.dataset.face === "shade")!
-            const lb = box(light)
+            const lb = box(light, size)
             near(lb.left, left.x, `${floor.id} light left`)
             near(lb.top, left.y + k * s.floorHeight, `${floor.id} light top`)
             near(lb.width, corner.x - left.x, `${floor.id} light width`)
             near(lb.height, s.floorHeight, `${floor.id} light height`)
-            const sb = box(shade)
+            const sb = box(shade, size)
             near(sb.left, corner.x, `${floor.id} shade left`)
             near(sb.top, corner.y + k * s.floorHeight, `${floor.id} shade top`)
             near(sb.width, right.x - corner.x, `${floor.id} shade width`)
@@ -208,7 +282,7 @@ describe("LodgeExterior terrace and stair tower", () => {
     it.each(SIZE_NAMES)("sizes the %s terrace to the building scaled down", (size) => {
         const s = SIZES[size]
         const center = place(size, { x: building.x + building.w / 2, y: building.y + building.h / 2 })
-        const b = box(parts(draw({ size }), "terrace")[0])
+        const b = box(parts(draw({ size }), "terrace")[0], size)
         near(b.width, building.w * s.scale, "width")
         near(b.height, building.h * s.scale, "height")
         near(b.left, center.x - (building.w * s.scale) / 2, "left")
@@ -236,7 +310,7 @@ describe("LodgeExterior terrace and stair tower", () => {
         const corner = place(size, { x: stairs.x + stairs.w, y: stairs.y + stairs.h })
         const right = place(size, { x: stairs.x + stairs.w, y: stairs.y })
         const root = draw({ size })
-        const [light, shade] = parts(root, "tower-wall").map(box)
+        const [light, shade] = parts(root, "tower-wall").map((el) => box(el, size))
         near(light.left, left.x, "light left")
         near(light.top, left.y - towerHeight, "light top")
         near(light.width, corner.x - left.x, "light width")
@@ -245,7 +319,7 @@ describe("LodgeExterior terrace and stair tower", () => {
         near(shade.top, corner.y - towerHeight, "shade top")
         near(shade.width, right.x - corner.x, "shade width")
         const center = place(size, { x: stairs.x + stairs.w / 2, y: stairs.y + stairs.h / 2 })
-        const top = box(parts(root, "tower-top")[0])
+        const top = box(parts(root, "tower-top")[0], size)
         near(top.width, stairs.w * s.scale, "top width")
         near(top.height, stairs.h * s.scale, "top height")
         near(top.left, center.x - (stairs.w * s.scale) / 2, "top left")
@@ -277,8 +351,8 @@ describe("LodgeExterior door", () => {
         const root = draw({ size })
         const wall = parts(root, "wall").find((w) => w.dataset.floor === findFloor("1f").id && w.dataset.face === "shade")!
         const door = parts(root, "door")[0]
-        const w = box(wall)
-        const d = box(door)
+        const w = box(wall, size)
+        const d = box(door, size)
         expect(d.left, "door inside the wall (left)").toBeGreaterThan(w.left)
         expect(d.left + d.width, "door inside the wall (right)").toBeLessThan(w.left + w.width)
         // The shade face is skewed by tan(26.565°) = 0.5, so a point dx into the face sits dx / 2 higher.
@@ -287,6 +361,55 @@ describe("LodgeExterior door", () => {
         expect(d.height, "door shorter than a floor").toBeLessThan(w.height)
         expect(door.style.transform).toBe(`skewY(-${WALL_SKEW})`)
     })
+})
+
+describe("LodgeExterior entering", () => {
+    /** The two percentages of a transform-origin, as fractions of the frame. */
+    function originOf(el: HTMLElement): { x: number; y: number } {
+        const match = el.style.transformOrigin.match(/^(-?[\d.]+)%\s+(-?[\d.]+)%$/)
+        expect(match, `transform-origin "${el.style.transformOrigin}" in percentages`).not.toBeNull()
+        return { x: Number(match![1]) / 100, y: Number(match![2]) / 100 }
+    }
+    const leafOf = (root: HTMLElement) => parts(root, "door-leaf")[0]
+
+    it.each(SIZE_NAMES)("zooms the %s drawing toward the door it reads from lodgeEntrance", (size) => {
+        const s = SIZES[size]
+        const root = draw({ size, entering: true })
+        const entrance = lodgeEntrance(size)
+        expect(root.style.transform).toBe(cssValue("transform", `scale(${entrance.scale})`))
+        const origin = originOf(root)
+        near(origin.x * s.width, entrance.origin.x * s.width, "origin x")
+        near(origin.y * s.height, entrance.origin.y * s.height, "origin y")
+        expect(root.style.transition).toBe(cssValue("transition", LODGE_ZOOM_TRANSITION))
+    })
+
+    it.each(SIZE_NAMES)("opens the %s door leaf while zooming, with the named door motion", (size) => {
+        const open = leafOf(draw({ size, door: "open" }))
+        for (const door of ["closed", "open"] as const) {
+            const leaf = leafOf(draw({ size, door, entering: true }))
+            expect(leaf.style.transform, `${door} door opens`).toBe(open.style.transform)
+            expect(leaf.style.transition, `${door} door motion`).toBe(cssValue("transition", DOOR_OPEN_TRANSITION))
+        }
+    })
+
+    it("zooms both drawings when no size is given", () => {
+        for (const root of roots(render(<LodgeExterior entering />))) {
+            const size = root.getAttribute("data-size") as Size
+            expect(root.style.transform, size).toBe(cssValue("transform", `scale(${lodgeEntrance(size).scale})`))
+        }
+    })
+
+    it.each(SIZE_NAMES.flatMap((size) => (["closed", "open"] as const).map((door) => [size, door] as const)))(
+        "does not move the %s drawing with a %s door when it is not entering",
+        (size, door) => {
+            for (const root of [draw({ size, door }), draw({ size, door, entering: false })]) {
+                expect(root.style.transform, "no zoom").toBe("")
+                for (const el of [root, ...Array.from(root.querySelectorAll<HTMLElement>("*"))]) {
+                    expect(el.getAttribute("style") ?? "", el.dataset.part ?? el.tagName).not.toMatch(/transition|animation/i)
+                }
+            }
+        }
+    )
 })
 
 describe("LodgeExterior hills and trees", () => {
@@ -322,7 +445,7 @@ describe("LodgeExterior hills and trees", () => {
         const root = draw({ size })
         parts(root, "hill").forEach((hill, i) => {
             const [x, y, w, h] = HILLS[i]
-            const b = box(hill)
+            const b = box(hill, size)
             near(b.left, x * s.width, `hill ${i} left`)
             near(b.top, y * s.height, `hill ${i} top`)
             near(b.width, w * s.width, `hill ${i} width`)
@@ -332,7 +455,7 @@ describe("LodgeExterior hills and trees", () => {
         parts(root, "tree").forEach((tree, i) => {
             const [x, y, scale, front] = expected[i]
             expect(tree.dataset.row, `tree ${i} row`).toBe(front ? "front" : "back")
-            const b = box(tree)
+            const b = box(tree, size)
             near(b.left, x * s.width, `tree ${i} left`)
             near(b.top, y * s.height, `tree ${i} top`)
             near(b.width, s.treeWidth * scale, `tree ${i} width`)
@@ -361,15 +484,24 @@ describe("LodgeExterior hills and trees", () => {
 })
 
 describe("LodgeExterior design tokens", () => {
-    it.each(SIZE_NAMES.flatMap((size) => (["closed", "open"] as const).map((door) => [size, door] as const)))(
-        "colours the %s drawing with a %s door through ds tokens only, without decoration",
-        (size, door) => {
-            const root = draw({ size, door })
+    it.each(
+        SIZE_NAMES.flatMap((size) =>
+            (["closed", "open"] as const).flatMap((door) => [false, true].map((entering) => [size, door, entering] as const))
+        )
+    )(
+        "colours the %s drawing with a %s door (entering: %s) through ds tokens only, without decoration",
+        (size, door, entering) => {
+            const root = draw({ size, door, entering })
             const elements = [root, ...Array.from(root.querySelectorAll<HTMLElement>("*"))]
+            // Only entering moves the drawing, and only with the named motion values (checked above);
+            // without entering (and so under prefers-reduced-motion, where entering is skipped) nothing moves.
+            const named = new Set([cssValue("transition", LODGE_ZOOM_TRANSITION), cssValue("transition", DOOR_OPEN_TRANSITION)])
             for (const el of elements) {
                 const style = el.getAttribute("style") ?? ""
                 expect(style, "no colour in style").not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|var\(|color/i)
-                expect(style, "no decoration in style").not.toMatch(/gradient|shadow|opacity|radius|transition|animation|filter/i)
+                expect(style, "no decoration in style").not.toMatch(/gradient|shadow|opacity|radius|animation|filter/i)
+                if (!entering) expect(style, "no motion without entering").not.toMatch(/transition/i)
+                else if (el.style.transition !== "") expect(named.has(el.style.transition), "named motion only").toBe(true)
             }
             const classes = elements.flatMap((el) => Array.from(el.classList))
             const colourClasses = classes.filter((c) => /^(bg|text|border|fill|stroke)-/.test(c) && !/^border(-[trblxy])?(-\d+)?$/.test(c))

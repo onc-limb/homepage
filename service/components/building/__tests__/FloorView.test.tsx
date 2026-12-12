@@ -174,6 +174,13 @@ describe("FloorView (interactive)", () => {
         expect(pc(container).textContent).toContain("この階の部屋")
     })
 
+    it("has no 「外から見る」 on the floor page, before or during a search", async () => {
+        await mount()
+        expect(pc(container).textContent).not.toContain("外から見る")
+        await click(searchButton(container, "tree"))
+        expect(pc(container).textContent).not.toContain("外から見る")
+    })
+
     it("changes the guide when a room is selected on the map, and marks it on the same map", async () => {
         await mount()
         const button = roomButtons(container).find((b) => b.getAttribute("aria-label") === accessibleName("経歴"))!

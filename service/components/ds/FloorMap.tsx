@@ -13,6 +13,8 @@ import {
 import { Planks } from "./Planks"
 import { FOCUS_RING } from "./focus-styles"
 import { LIT_MARK } from "./lit-mark"
+import { ROOM_TRANSITION } from "./motion-styles"
+import { FROM_MD_ONLY } from "./screen-styles"
 import { CLIPPED_SURFACE, MAP_EDGE } from "./surface-styles"
 
 type FloorMapProps = {
@@ -54,12 +56,10 @@ const MATERIAL_STYLES: Record<FloorMaterial, { floor: string; wall: string }> = 
     deck: { floor: "bg-ds-map-deck", wall: "bg-ds-map-deck-joint" },
 }
 
-const ROOM_TRANSITION = "background-color .3s, border-color .3s"
 const CORRIDOR_FILL = "bg-ds-map-corridor"
 
 // Large labels follow the width: names from md, marks below. Small labels show on every width.
 const LABEL_BASE = "pointer-events-none absolute whitespace-nowrap text-ds-sm bg-ds-bg px-ds-1"
-const LARGE_LABEL_VISIBILITY = "hidden md:block"
 const MAP_WIDTHS = {
     large: "max-w-ds-map-small md:max-w-ds-map",
     small: "max-w-ds-map-small",
@@ -325,7 +325,7 @@ export function FloorMap({
                         <span
                             aria-hidden="true"
                             data-part="label"
-                            className={`${LABEL_BASE} ${size === "large" ? LARGE_LABEL_VISIBILITY : ""} ${tone} ${labelFrame} ${emphasis}`}
+                            className={`${LABEL_BASE} ${size === "large" ? FROM_MD_ONLY : ""} ${tone} ${labelFrame} ${emphasis}`}
                             style={position}
                         >
                             {isLit ? `${name} ${LIT_MARK}` : name}

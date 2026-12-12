@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest"
 import postcss from "postcss"
 import tailwindcss from "tailwindcss"
 import config from "../../tailwind.config"
+import { LODGE_ATTRIBUTE, LODGE_OUTSIDE } from "../building/lodge"
 import { parseColorTokens, readSpec } from "./design-system-spec"
 
 /**
@@ -109,6 +110,33 @@ describe("tailwind ds namespace", () => {
     ] as const)("generates the map utility %s as %s: %s", async (cls, prop, value) => {
         const rules = await generate([cls])
         expect(rules.get(`.${cls}`), `.${cls}`).toMatchObject({ [prop]: value })
+    })
+
+    // LodgeExterior frame widths from the mock (Maze.dc.html SW): 1000 wide, 358 narrow.
+    it.each([
+        ["max-w-ds-lodge", "max-width", "min(1000px, calc((100svh - 8rem) * 1000 / 780))"],
+        ["max-w-ds-lodge-narrow", "max-width", "min(358px, calc((100svh - 8rem) * 358 / 400))"],
+    ] as const)("generates the lodge utility %s as %s: %s", async (cls, prop, value) => {
+        const rules = await generate([cls])
+        expect(rules.get(`.${cls}`), `.${cls}`).toMatchObject({ [prop]: value })
+    })
+
+    it("lays the first screen of Home over the sticky header (z-50)", async () => {
+        const rules = await generate(["z-ds-lodge", "z-50"])
+        const lodge = Number(rules.get(".z-ds-lodge")?.["z-index"])
+        expect(lodge, "z-ds-lodge").not.toBeNaN()
+        expect(lodge).toBeGreaterThan(Number(rules.get(".z-50")?.["z-index"]))
+    })
+
+    it("shows lodge-outside: utilities only while <html> carries data-lodge=\"outside\"", async () => {
+        const rules = await generate(["hidden", "lodge-outside:flex"])
+        expect(rules.get(".hidden"), ".hidden").toMatchObject({ display: "none" })
+        const selector = `html[${LODGE_ATTRIBUTE}="${LODGE_OUTSIDE}"] .lodge-outside\\:flex`
+        expect(rules.get(selector), selector).toMatchObject({ display: "flex" })
+        expect(
+            Array.from(rules.keys()).filter((s) => s.includes("lodge-outside") && s !== selector),
+            "no other selector for the variant"
+        ).toEqual([])
     })
 
     it("switches the door size and the log columns at the md breakpoint", async () => {

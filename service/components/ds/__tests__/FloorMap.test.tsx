@@ -16,6 +16,7 @@ import {
 import { categoryOrder } from "@/lib/skills-meta"
 
 import { FloorMap, FloorMapInputError } from "../FloorMap"
+import { ROOM_TRANSITION } from "../motion-styles"
 import { render } from "./render"
 
 /**
@@ -435,6 +436,13 @@ describe("FloorMap states (static)", () => {
             const properties = transition.split(",").map((t) => t.trim().split(/\s+/)[0])
             expect([...properties].sort()).toEqual(["background-color", "border-color"])
         }
+    })
+
+    it("takes the room transition from the named motion values", () => {
+        const probe = document.createElement("div")
+        probe.style.transition = ROOM_TRANSITION
+        const root = mapRoot(render(<FloorMap layout={layout} />))
+        for (const room of parts(root, "room")) expect(room.style.transition).toBe(probe.style.transition)
     })
 
     it("relies on the global reduced-motion rule that stops transitions", () => {
