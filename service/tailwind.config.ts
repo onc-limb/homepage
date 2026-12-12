@@ -147,9 +147,11 @@ const config: Config = {
                 "ds-measure": "var(--ds-measure)",
                 "ds-map": MAP_WIDTH,
                 "ds-map-small": "358px",
-                // LodgeExterior frame widths from the mock (Maze.dc.html SW): 1000 wide, 358 narrow.
-                "ds-lodge": "1000px",
-                "ds-lodge-narrow": "358px",
+                // LodgeExterior frame widths: up to the mock's size (Maze.dc.html SW: 1000 wide, 358 narrow), and
+                // small enough that the first screen, which does not scroll, keeps its title and line on a low
+                // screen. 8rem covers the padding, the two gaps, the title and the line; 780 and 400 are the heights.
+                "ds-lodge": "min(1000px, calc((100svh - 8rem) * 1000 / 780))",
+                "ds-lodge-narrow": "min(358px, calc((100svh - 8rem) * 358 / 400))",
             },
             // The first screen of Home lies over everything, the sticky header (z-50) included.
             zIndex: {

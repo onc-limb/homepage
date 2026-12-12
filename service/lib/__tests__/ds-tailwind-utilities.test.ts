@@ -114,8 +114,8 @@ describe("tailwind ds namespace", () => {
 
     // LodgeExterior frame widths from the mock (Maze.dc.html SW): 1000 wide, 358 narrow.
     it.each([
-        ["max-w-ds-lodge", "max-width", "1000px"],
-        ["max-w-ds-lodge-narrow", "max-width", "358px"],
+        ["max-w-ds-lodge", "max-width", "min(1000px, calc((100svh - 8rem) * 1000 / 780))"],
+        ["max-w-ds-lodge-narrow", "max-width", "min(358px, calc((100svh - 8rem) * 358 / 400))"],
     ] as const)("generates the lodge utility %s as %s: %s", async (cls, prop, value) => {
         const rules = await generate([cls])
         expect(rules.get(`.${cls}`), `.${cls}`).toMatchObject({ [prop]: value })
