@@ -5,7 +5,9 @@ import {
     LODGE_ATTRIBUTE,
     LODGE_ENTERED_KEY,
     LODGE_ENTERED_VALUE,
+    LODGE_ENTRANCE_SELECTOR,
     LODGE_OUTSIDE,
+    LODGE_READY_ATTRIBUTE,
     lodgeBootScript,
     lodgeViewOnLoad,
 } from "@/lib/building/lodge"
@@ -42,6 +44,7 @@ const OTHER_PAGES = [
 beforeEach(() => {
     sessionStorage.clear()
     document.documentElement.removeAttribute(LODGE_ATTRIBUTE)
+    document.documentElement.removeAttribute(LODGE_READY_ATTRIBUTE)
     goTo(HOME_HREF)
 })
 afterEach(() => {
@@ -117,5 +120,37 @@ describe("lodgeBootScript", () => {
         document.documentElement.removeAttribute(LODGE_ATTRIBUTE)
         expect(() => runBoot()).not.toThrow()
         expect(outside(), "another page never shows the outside").toBeNull()
+    })
+
+    describe("before React runs the layer", () => {
+        let layer: HTMLButtonElement
+        beforeEach(() => {
+            layer = document.createElement("button")
+            layer.dataset.part = "lodge-entrance"
+            document.body.append(layer)
+        })
+        afterEach(() => layer.remove())
+
+        it("lets a press on the layer enter at once, so that failed scripts do not keep the visitor outside", () => {
+            expect(layer.matches(LODGE_ENTRANCE_SELECTOR)).toBe(true)
+            runBoot()
+            expect(outside()).toBe(LODGE_OUTSIDE)
+            layer.click()
+            expect(outside()).toBeNull()
+            expect(sessionStorage.getItem(LODGE_ENTERED_KEY)).toBe(LODGE_ENTERED_VALUE)
+        })
+
+        it("leaves presses to React once <html> is marked ready", () => {
+            runBoot()
+            document.documentElement.setAttribute(LODGE_READY_ATTRIBUTE, "")
+            layer.click()
+            expect(outside()).toBe(LODGE_OUTSIDE)
+        })
+
+        it("ignores presses outside the layer", () => {
+            runBoot()
+            document.body.click()
+            expect(outside()).toBe(LODGE_OUTSIDE)
+        })
     })
 })

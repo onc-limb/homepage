@@ -27,3 +27,20 @@ export function markLodgeEntered(): void {
         // Storage may be blocked; the mark is only a convenience.
     }
 }
+
+// Set by leaveLodge: the next time the first screen shows, the focus goes to it (the control the visitor
+// pressed is now under the inert page). Not set on the first load, where the browser keeps the focus.
+let focusOnShow = false
+
+/** 「外から見る」: back to the first screen, with the focus on it. */
+export function leaveLodge(): void {
+    focusOnShow = true
+    setLodgeOutside(true)
+}
+
+/** Whether the first screen should take the focus now that it shows; asking clears it. */
+export function takeFocusOnShow(): boolean {
+    const take = focusOnShow
+    focusOnShow = false
+    return take
+}

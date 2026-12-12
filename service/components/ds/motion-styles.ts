@@ -26,6 +26,9 @@ export const ENTRANCE_FADE_TRANSITION = transitionOf("opacity", MOTION.entranceF
 
 const endOf = ({ durationMs, delayMs = 0 }: Motion): number => delayMs + durationMs
 
+/** When the first screen starts to fade: it is still opaque, so the page under it may change size here. */
+export const LODGE_FADE_START_MS = MOTION.entranceFade.delayMs
+
 /** When the last of the entering motions ends: the first screen is over from here. */
 export const LODGE_ENTER_MS = Math.max(endOf(MOTION.lodgeZoom), endOf(MOTION.doorOpen), endOf(MOTION.entranceFade))
 

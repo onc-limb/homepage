@@ -12,6 +12,10 @@ export { LODGE_ATTRIBUTE, LODGE_OUTSIDE }
  */
 export const LODGE_ENTERED_KEY = "onclimb-lodge-entered"
 export const LODGE_ENTERED_VALUE = "1"
+// Set on <html> by LodgeEntrance once React runs it. Until then, lodgeBootScript lets a press on the layer
+// enter at once (no motion), so that a visitor whose scripts fail to load is not kept outside.
+export const LODGE_READY_ATTRIBUTE = "data-lodge-ready"
+export const LODGE_ENTRANCE_SELECTOR = '[data-part="lodge-entrance"]'
 // The id of the heading of the info center: the focus moves here when the lodge is entered.
 export const LODGE_HEADING_ID = "lodge-heading"
 
@@ -38,7 +42,21 @@ export const lodgeBootScript = `(function () {
         // Storage may be blocked; the visit then counts as not entered.
     }
     var view = lodgeViewOnLoad(location.pathname, ${JSON.stringify(HOME_HREF)}, entered);
-    if (view.outside) document.documentElement.setAttribute(${JSON.stringify(LODGE_ATTRIBUTE)}, ${JSON.stringify(LODGE_OUTSIDE)});
+    var root = document.documentElement;
+    if (view.outside) {
+        root.setAttribute(${JSON.stringify(LODGE_ATTRIBUTE)}, ${JSON.stringify(LODGE_OUTSIDE)});
+        document.addEventListener("click", function (event) {
+            if (root.hasAttribute(${JSON.stringify(LODGE_READY_ATTRIBUTE)})) return;
+            var target = event.target;
+            if (!target || !target.closest || !target.closest(${JSON.stringify(LODGE_ENTRANCE_SELECTOR)})) return;
+            root.removeAttribute(${JSON.stringify(LODGE_ATTRIBUTE)});
+            try {
+                sessionStorage.setItem(${JSON.stringify(LODGE_ENTERED_KEY)}, ${JSON.stringify(LODGE_ENTERED_VALUE)});
+            } catch {
+                // Storage may be blocked; the mark is only a convenience.
+            }
+        }, true);
+    }
     if (view.markEntered) {
         try {
             sessionStorage.setItem(${JSON.stringify(LODGE_ENTERED_KEY)}, ${JSON.stringify(LODGE_ENTERED_VALUE)});

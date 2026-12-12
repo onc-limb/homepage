@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -12,6 +12,7 @@ import { layoutFloor, type FloorLayout } from "@/lib/building/layout"
 import {
     LODGE_ATTRIBUTE,
     LODGE_ENTERED_KEY,
+    LODGE_READY_ATTRIBUTE,
     LODGE_ENTERED_VALUE,
     LODGE_HEADING_ID,
     LODGE_OUTSIDE,
@@ -20,7 +21,13 @@ import { runSearches } from "@/lib/building/searches"
 import { LODGE_NAME } from "@/lib/seo"
 
 import { guidePcs } from "@/components/ds/__tests__/render"
-import { ENTRANCE_FADE_TRANSITION, LODGE_ENTER_MS, PREFERS_REDUCED_MOTION_QUERY } from "@/components/ds/motion-styles"
+import { FOCUS_RING_INSET } from "@/components/ds/focus-styles"
+import {
+    ENTRANCE_FADE_TRANSITION,
+    LODGE_ENTER_MS,
+    LODGE_FADE_START_MS,
+    PREFERS_REDUCED_MOTION_QUERY,
+} from "@/components/ds/motion-styles"
 import { Page } from "@/components/ds/Page"
 
 import { HomeInfoCenter } from "../HomeInfoCenter"
@@ -237,13 +244,13 @@ describe("LodgeEntrance (interactive)", () => {
     const heading = () => document.getElementById(LODGE_HEADING_ID)
 
     /** While outside: everything around the layer is inert, the layer itself is not, the page does not scroll. */
-    function expectOutsideLocks() {
+    function expectOutsideLocks({ scroll = true }: { scroll?: boolean } = {}) {
         expect(isOutside(), "attribute").toBe(true)
         expect(main().hasAttribute("inert"), "main inert").toBe(true)
         expect(outsideOfContainer.hasAttribute("inert"), "a sibling higher up (the header) inert").toBe(true)
         expect(entrance(container).hasAttribute("inert"), "the layer is not inert").toBe(false)
         expect(container.hasAttribute("inert"), "the layer's ancestors are not inert").toBe(false)
-        expect(html().style.overflow, "no scrolling").toBe("hidden")
+        expect(html().style.overflow, scroll ? "no scrolling" : "scrolling is back").toBe(scroll ? "hidden" : "")
     }
 
     /** Inside: the attribute is gone, nothing is inert, scrolling is back. */
@@ -308,9 +315,14 @@ describe("LodgeEntrance (interactive)", () => {
             const size = exterior.getAttribute("data-size") as "narrow" | "wide"
             expect(exterior.style.transform, `${size} zoom`).toBe(cssValue("transform", `scale(${lodgeEntrance(size).scale})`))
         }
-        // Not inside before the motion ends.
-        await advance(LODGE_ENTER_MS - 1)
+        // The scrollbar comes back when the fade starts, while the layer is still opaque; the rest stays locked.
+        await advance(LODGE_FADE_START_MS - 1)
         expectOutsideLocks()
+        await advance(1)
+        expectOutsideLocks({ scroll: false })
+        // Not inside before the motion ends.
+        await advance(LODGE_ENTER_MS - LODGE_FADE_START_MS - 1)
+        expectOutsideLocks({ scroll: false })
         expect(entered(), "not marked during the motion").toBeNull()
 
         await advance(1)
@@ -398,7 +410,7 @@ describe("LodgeEntrance (interactive)", () => {
         expect(document.activeElement).toBe(heading())
     })
 
-    it("releases the locks and drops the pending entry when Home goes away during the motion", async () => {
+    it("releases the locks, drops the pending entry and leaves inside when Home goes away during the motion", async () => {
         html().setAttribute(LODGE_ATTRIBUTE, LODGE_OUTSIDE)
         await mount()
         await click(entrance(container))
@@ -407,7 +419,62 @@ describe("LodgeEntrance (interactive)", () => {
 
         expect(document.querySelectorAll("[inert]"), "nothing inert").toHaveLength(0)
         expect(html().style.overflow, "scrolling is back").toBe("")
+        expect(document.activeElement, "nothing to focus").not.toBe(heading())
+        await advance(0)
+        // Left Home while outside: coming back inside the site starts inside.
+        expect(html().hasAttribute(LODGE_ATTRIBUTE), "attribute gone").toBe(false)
+        expect(entered(), "marked by leaving").toBe(LODGE_ENTERED_VALUE)
         await advance(LODGE_ENTER_MS)
-        expect(entered(), "the timer did not run after unmount").toBeNull()
+        expect(html().hasAttribute(LODGE_ATTRIBUTE), "the pending entry did not come back").toBe(false)
+    })
+
+    it("leaves inside when Home goes away after 「外から見る」", async () => {
+        sessionStorage.setItem(LODGE_ENTERED_KEY, LODGE_ENTERED_VALUE)
+        await mount()
+        await click(pcControl(container, LEAVE_LABEL))
+        expectOutsideLocks()
+        await act(async () => root.unmount())
+        root = createRoot(container)
+        await advance(0)
+        expect(html().hasAttribute(LODGE_ATTRIBUTE)).toBe(false)
+        await mount()
+        expectInside()
+    })
+
+    it("keeps the layer through a remount within one commit (React's development double run)", async () => {
+        html().setAttribute(LODGE_ATTRIBUTE, LODGE_OUTSIDE)
+        await act(async () =>
+            root.render(
+                <StrictMode>
+                    <Home />
+                </StrictMode>
+            )
+        )
+        await advance(0)
+        expectOutsideLocks()
+    })
+
+    it("draws its focus ring inside, since it fills the screen", async () => {
+        await mount()
+        expect(entrance(container).className).toContain(FOCUS_RING_INSET)
+    })
+
+    it("moves the focus to the layer after 「外から見る」 (the pressed control is now inert)", async () => {
+        sessionStorage.setItem(LODGE_ENTERED_KEY, LODGE_ENTERED_VALUE)
+        await mount()
+        await click(pcControl(container, LEAVE_LABEL))
+        expect(document.activeElement).toBe(entrance(container))
+    })
+
+    it("does not take the focus on the first load", async () => {
+        html().setAttribute(LODGE_ATTRIBUTE, LODGE_OUTSIDE)
+        await mount()
+        expect(document.activeElement).not.toBe(entrance(container))
+    })
+
+    it("marks <html> as ready, so that the boot script's fallback stands down", async () => {
+        html().removeAttribute(LODGE_READY_ATTRIBUTE)
+        await mount()
+        expect(html().hasAttribute(LODGE_READY_ATTRIBUTE)).toBe(true)
     })
 })

@@ -5,7 +5,7 @@ import { useState, type ComponentProps } from "react"
 import type { GuideSelection } from "@/lib/building/guide"
 
 import { INITIAL_SELECTION, InfoCenter } from "./InfoCenter"
-import { setLodgeOutside } from "./lodge-view"
+import { leaveLodge } from "./lodge-view"
 
 type HomeInfoCenterProps = Pick<ComponentProps<typeof InfoCenter>, "layouts" | "guides" | "searches">
 
@@ -20,7 +20,7 @@ export function HomeInfoCenter({ layouts, guides, searches }: HomeInfoCenterProp
     const leave = () => {
         setSelection(INITIAL_SELECTION)
         setActiveCommand(null)
-        setLodgeOutside(true)
+        leaveLodge()
     }
 
     return (
