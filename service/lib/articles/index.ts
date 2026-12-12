@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, inArray } from "drizzle-orm"
 
 import { db } from "../db"
 import { articles, articleTags, tags } from "../db/schema"
@@ -7,9 +7,6 @@ import { articles, articleTags, tags } from "../db/schema"
 // 共有 drizzle インスタンス（service/lib/db の `db`）を直接使うモジュール関数として実装する。
 // books.ts が単一ファイルなのに対し、本 issue の対象パスは service/lib/articles/** のため、
 // ディレクトリ配下の index.ts に配置する。
-
-// 記事の公開状態。schema.ts の check("articles_status_check") と対応する 2 状態。
-export type ArticleStatus = "draft" | "published"
 
 // ASSUMPTION: タグの join 表現は「id + name の配列」とする（tags テーブルは id/name のみを持つため）。
 export type ArticleTag = {
@@ -21,24 +18,6 @@ export type Article = typeof articles.$inferSelect
 
 export type ArticleWithTags = Article & {
     tags: ArticleTag[]
-}
-
-export type CreateArticleInput = {
-    slug: string
-    title: string
-    body: string
-    status?: ArticleStatus
-    // 関連付けるタグ（既存 tags の id 配列）。
-    tagIds?: number[]
-}
-
-export type UpdateArticleInput = {
-    slug?: string
-    title?: string
-    body?: string
-    status?: ArticleStatus
-    // 指定された場合のみタグ関連を置き換える（undefined は「変更なし」）。
-    tagIds?: number[]
 }
 
 // ASSUMPTION: tags テーブルに slug カラムは無いため、公開一覧のタグ絞り込みで言う「tag slug」は
@@ -79,84 +58,6 @@ async function attachTags(rows: Article[]): Promise<ArticleWithTags[]> {
     }
 
     return rows.map((row) => ({ ...row, tags: byArticle.get(row.id) ?? [] }))
-}
-
-// article_tags を指定タグ集合で置き換える。
-async function replaceArticleTags(articleId: number, tagIds: number[]): Promise<void> {
-    await db.delete(articleTags).where(eq(articleTags.articleId, articleId))
-    if (tagIds.length > 0) {
-        await db
-            .insert(articleTags)
-            .values(tagIds.map((tagId) => ({ articleId, tagId })))
-    }
-}
-
-// 記事を作成し、必要ならタグ関連を設定する。
-export async function createArticle(input: CreateArticleInput): Promise<ArticleWithTags> {
-    const [created] = await db
-        .insert(articles)
-        .values({
-            slug: input.slug,
-            title: input.title,
-            body: input.body,
-            status: input.status ?? "draft",
-        })
-        .returning()
-
-    if (input.tagIds && input.tagIds.length > 0) {
-        await db
-            .insert(articleTags)
-            .values(input.tagIds.map((tagId) => ({ articleId: created.id, tagId })))
-    }
-
-    return { ...created, tags: await getTagsForArticle(created.id) }
-}
-
-// 記事の本文・メタ・タグ関連を更新する。存在しない場合は null を返す。
-export async function updateArticle(
-    id: number,
-    input: UpdateArticleInput
-): Promise<ArticleWithTags | null> {
-    const [updated] = await db
-        .update(articles)
-        .set({
-            ...(input.slug !== undefined ? { slug: input.slug } : {}),
-            ...(input.title !== undefined ? { title: input.title } : {}),
-            ...(input.body !== undefined ? { body: input.body } : {}),
-            ...(input.status !== undefined ? { status: input.status } : {}),
-            updatedAt: sql`(datetime('now'))`,
-        })
-        .where(eq(articles.id, id))
-        .returning()
-
-    if (!updated) {
-        return null
-    }
-
-    if (input.tagIds !== undefined) {
-        await replaceArticleTags(id, input.tagIds)
-    }
-
-    return { ...updated, tags: await getTagsForArticle(id) }
-}
-
-// 記事を削除する。article_tags は onDelete cascade で連動して削除される。
-export async function deleteArticle(id: number): Promise<void> {
-    await db.delete(articles).where(eq(articles.id, id))
-}
-
-// 公開状態を切り替える（'draft' | 'published'）。存在しない場合は null を返す。
-export async function setArticleStatus(
-    id: number,
-    status: ArticleStatus
-): Promise<Article | null> {
-    const [updated] = await db
-        .update(articles)
-        .set({ status, updatedAt: sql`(datetime('now'))` })
-        .where(eq(articles.id, id))
-        .returning()
-
-    return updated ?? null
 }
 
 // 管理用一覧: 全件（draft を含む）を新しい順で返す。

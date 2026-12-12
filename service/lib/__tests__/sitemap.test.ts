@@ -24,7 +24,7 @@ vi.mock("@/lib/skills", async (importOriginal) => ({
     getSkills: mocks.getSkills,
 }))
 
-import sitemap from "@/app/sitemap"
+import sitemap, * as sitemapModule from "@/app/sitemap"
 import { FLOORS, findGroup } from "@/lib/building/floors"
 import { parseSkillSources } from "@/lib/skills"
 import { hasSkillDetail, skillHref } from "@/lib/skills-meta"
@@ -59,7 +59,7 @@ beforeEach(() => {
 })
 
 describe("sitemap", () => {
-    it("includes every public static, portfolio, and published article URL", async () => {
+    it("includes every public static and portfolio URL, without the blog nor its articles", async () => {
         const entries = await sitemap()
         const urls = entries.map((entry) => entry.url)
 
@@ -76,14 +76,10 @@ describe("sitemap", () => {
             "https://onc-limb.com/b1/studies",
             "https://onc-limb.com/3f/portfolios",
             "https://onc-limb.com/1f/contact",
-            "https://onc-limb.com/blog",
             // newest first, in the order of the list page
             "https://onc-limb.com/3f/portfolios/project-b",
             "https://onc-limb.com/3f/portfolios/project-a",
-            "https://onc-limb.com/blog/published-a",
-            "https://onc-limb.com/blog/published-b",
         ])
-        expect(mocks.listPublishedArticles).toHaveBeenCalledOnce()
     })
 
     it("lists the five floor pages built from FLOORS", async () => {
@@ -133,14 +129,8 @@ describe("sitemap", () => {
         expect(byUrl.get("https://onc-limb.com/3f/portfolios")?.lastModified).toEqual(
             new Date("2026-02-03T04:05:06+09:00"),
         )
-        expect(byUrl.get("https://onc-limb.com/blog")?.lastModified).toEqual(
-            new Date("2026-04-05T06:07:08+09:00"),
-        )
         expect(byUrl.get("https://onc-limb.com/3f/portfolios/project-a")?.lastModified).toEqual(
             new Date("2026-01-02T03:04:05+09:00"),
-        )
-        expect(byUrl.get("https://onc-limb.com/blog/published-a")?.lastModified).toEqual(
-            new Date("2026-03-04T05:06:07+09:00"),
         )
     })
 
@@ -162,6 +152,19 @@ describe("sitemap", () => {
             .filter((pathname) => pathname.startsWith(prefix))
 
         expect(detailPaths).toEqual(listProjects(projects).map(projectHref))
+    })
+
+    it("drops the retired /blog page and its articles, and does not read the articles from the DB", async () => {
+        // the articles mock still returns published articles; the sitemap must not list them
+        const entries = await sitemap()
+        const paths = entries.map((entry) => new URL(entry.url).pathname)
+
+        expect(paths.filter((pathname) => pathname === "/blog" || pathname.startsWith("/blog/"))).toEqual([])
+        expect(mocks.listPublishedArticles).not.toHaveBeenCalled()
+    })
+
+    it("is not forced to render dynamically, since it no longer reads the DB", () => {
+        expect(sitemapModule).not.toHaveProperty("dynamic")
     })
 
     it("drops the retired /books page", async () => {
