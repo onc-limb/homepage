@@ -15,6 +15,7 @@ import { categoryLabels } from "@/lib/skills-meta"
 
 import { guidePcs, precedes } from "@/components/ds/__tests__/render"
 import { LIT_MARK } from "@/components/ds/lit-mark"
+import { FLOOR_MOVE_TRANSITION } from "@/components/ds/motion-styles"
 import { MAP_AND_GUIDE_COLUMNS } from "@/components/ds/screen-styles"
 import { TRIANGLE_CLIP } from "@/components/ds/surface-styles"
 
@@ -442,7 +443,98 @@ describe("InfoCenter (interactive)", () => {
         })
     })
 
+    describe("controlled search", () => {
+        const pressedSearches = (root: Element) =>
+            Array.from(pc(root).querySelectorAll<HTMLButtonElement>("button[aria-pressed]"))
+                .filter((b) => b.getAttribute("aria-pressed") === "true")
+                .map((b) => b.textContent ?? "")
+
+        it("shows the search passed by the parent and reports presses without changing by itself", async () => {
+            const onActiveCommandChange = vi.fn()
+            await mount({
+                defaultSelection: { floor: "2f", focus: { kind: "floor" } },
+                activeCommand: AI.command,
+                onActiveCommandChange,
+            })
+            expect(searchButton(container, "AI に関わるもの").getAttribute("aria-pressed")).toBe("true")
+            expect(pcText(container)).toContain(`${AI.paths.length} 件見つかりました。`)
+
+            await click(searchButton(container, "AI に関わるもの"))
+            expect(onActiveCommandChange).toHaveBeenLastCalledWith(null)
+            expect(searchButton(container, "AI に関わるもの").getAttribute("aria-pressed"), "the parent decides").toBe("true")
+
+            await click(searchButton(container, "建物の構成を見る"))
+            expect(onActiveCommandChange).toHaveBeenLastCalledWith(TREE.command)
+
+            await mount({
+                defaultSelection: { floor: "2f", focus: { kind: "floor" } },
+                activeCommand: null,
+                onActiveCommandChange,
+            })
+            expect(pressedSearches(container), "follows the parent in the same component").toEqual([])
+            expect(pcText(container)).toContain(floorText("2f"))
+        })
+
+        it("keeps its own search when the parent does not pass one", async () => {
+            await mount()
+            await click(searchButton(container, "AI に関わるもの"))
+            expect(searchButton(container, "AI に関わるもの").getAttribute("aria-pressed")).toBe("true")
+        })
+    })
+
+    describe("「外から見る」", () => {
+        const LEAVE_LABEL = "外から見る"
+        const leaveControls = (root: Element) =>
+            Array.from(pc(root).querySelectorAll<HTMLElement>("a, button")).filter((el) => el.textContent?.trim() === LEAVE_LABEL)
+
+        it("shows 「外から見る」 as a button after the floor page while a floor is selected, and calls onLeave", async () => {
+            const onLeave = vi.fn()
+            await mount({ onLeave })
+            const leave = pcControl(container, LEAVE_LABEL)
+            expect(leave.tagName, "a button, not a link").toBe("BUTTON")
+            expect(leave.getAttribute("href")).toBeNull()
+            expect(precedes(pcControl(container, "1F のページへ"), leave), "after the floor page").toBe(true)
+
+            await click(leave)
+            expect(onLeave).toHaveBeenCalledTimes(1)
+        })
+
+        it("hides 「外から見る」 for a room and the stairs", async () => {
+            await mount({ onLeave: vi.fn() })
+            await click(mapRoom(container, "1f", "プロフィール"))
+            expect(leaveControls(container), "room").toEqual([])
+            await click(pcControl(container, "廊下へ戻る"))
+            await click(pcControl(container, "階段"))
+            expect(leaveControls(container), "stairs").toEqual([])
+        })
+
+        it("hides 「外から見る」 and the floor page while a counted search is shown, and keeps them for the tree", async () => {
+            await mount({ onLeave: vi.fn(), defaultSelection: { floor: "2f", focus: { kind: "floor" } } })
+            await click(searchButton(container, "AI に関わるもの"))
+            expect(leaveControls(container), "counted search").toEqual([])
+            expect(pc(container).textContent, "no floor page either").not.toContain("2F のページへ")
+
+            await click(searchButton(container, "建物の構成を見る"))
+            expect(leaveControls(container), "tree").toHaveLength(1)
+            expect(pcControl(container, "2F のページへ").getAttribute("href")).toBe(findFloor("2f").url)
+        })
+
+        it("has no 「外から見る」 without onLeave", async () => {
+            await mount()
+            expect(leaveControls(container)).toEqual([])
+        })
+    })
+
     describe("floor stack", () => {
+        it("moves the floors with the named floor motion", async () => {
+            await mount()
+            const probe = document.createElement("div")
+            probe.style.transition = FLOOR_MOVE_TRANSITION
+            for (const layer of layers(container)) {
+                expect(layer.style.transition, layerFloor(layer)).toBe(probe.style.transition)
+            }
+        })
+
         it("has one layer per floor in FLOORS order, each with one map", async () => {
             await mount()
 

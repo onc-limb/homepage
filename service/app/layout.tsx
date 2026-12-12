@@ -1,6 +1,7 @@
 import { AdSense } from "@/components/AdSense"
 import SiteShell from "@/components/SiteShell"
 import { ThemeProvider, themeBootScript } from "@/components/theme"
+import { lodgeBootScript } from "@/lib/building/lodge"
 import {
     getGoogleSiteVerification,
     SITE_DESCRIPTION,
@@ -109,6 +110,8 @@ export default function RootLayout({
             <head>
                 {/* Apply persisted theme before hydration to prevent FOUC. */}
                 <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+                {/* Decide before hydration whether Home starts on the first screen (the lodge seen from outside). */}
+                <script dangerouslySetInnerHTML={{ __html: lodgeBootScript }} />
             </head>
             <body className={`${fontVars} min-h-screen antialiased`}>
                 <ThemeProvider>

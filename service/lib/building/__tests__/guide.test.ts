@@ -278,6 +278,57 @@ describe("composeGuide() destinations", () => {
     })
 })
 
+describe("composeGuide() 「外から見る」", () => {
+    const LEAVE_LABEL = "外から見る"
+    const onLeave = () => {}
+    const leaving = (
+        floor: FloorId,
+        focus: GuideFocus,
+        { place = "info", activeSearch = null }: { place?: "info" | "floor"; activeSearch?: SearchResult | null } = {}
+    ): GuideView => composeGuide({ place, data: DATA[floor], focus, search: activeSearch, onLeave })
+    const labels = (view: GuideView) => view.destinations.map((d) => d.label)
+
+    it("adds 「外から見る」 after the floor page on the info center while a floor is selected and no room", () => {
+        for (const floor of FLOORS) {
+            const view = leaving(floor.id, FLOOR)
+            expect(labels(view), floor.id).toEqual([`${floor.label} のページへ`, LEAVE_LABEL])
+            expect(view.destinations[0], floor.id).toEqual({ label: `${floor.label} のページへ`, href: floor.url })
+            const leave = view.destinations[1]
+            expect("href" in leave, `${floor.id} leave has no href`).toBe(false)
+            expect("onClick" in leave && leave.onClick, `${floor.id} leave runs onLeave`).toBe(onLeave)
+        }
+    })
+
+    it("does not add 「外から見る」 without onLeave (the floor page and older callers)", () => {
+        expect(labels(guide("2f", FLOOR))).toEqual(["2F のページへ"])
+    })
+
+    it("does not add 「外から見る」 for a room or the stairs", () => {
+        expect(labels(leaving("2f", room("histories")))).toEqual(["経歴のページで読む"])
+        expect(labels(leaving("2f", STAIRS))).toEqual([])
+    })
+
+    it("shows neither the floor page nor 「外から見る」 while a counted search is shown", () => {
+        const ai = search("grep -rl ai ~")
+        expect(ai.counted).toBe(true)
+        expect(leaving("2f", FLOOR, { activeSearch: ai }).destinations).toEqual([])
+        // Without onLeave too: the count sentence has no destination (Maze.dc.html 651-652).
+        expect(guide("2f", FLOOR, { activeSearch: ai }).destinations).toEqual([])
+    })
+
+    it("keeps both during the tree, which has no count", () => {
+        const tree = search("tree -d -L 2 ~")
+        expect(tree.counted).toBe(false)
+        expect(labels(leaving("2f", FLOOR, { activeSearch: tree }))).toEqual(["2F のページへ", LEAVE_LABEL])
+    })
+
+    it("never adds 「外から見る」 on a floor page, even when onLeave is passed", () => {
+        for (const floor of FLOORS) {
+            expect(leaving(floor.id, FLOOR, { place: "floor" }).destinations, floor.id).toEqual([])
+        }
+    })
+})
+
 describe("composeGuide() room list", () => {
     it("lists every room of the floor and the stairs under 「この階の部屋」 when a floor is selected", () => {
         const view = guide("2f", FLOOR)

@@ -130,12 +130,12 @@ describe("/design component samples", () => {
             expect(block.querySelectorAll("button[aria-pressed]").length, "searches").toBeGreaterThan(0)
         })
 
-        it("shows LodgeExterior with the door closed and open, at the desktop and the narrow size", () => {
+        it("shows LodgeExterior with the door closed and open, at the wide and the narrow size", () => {
             const drawings = Array.from(
                 sampleBlock(theme, "lodge-exterior").querySelectorAll<HTMLElement>('[data-part="lodge-exterior"]')
             )
             const shown = drawings.map((d) => `${d.getAttribute("data-size")}/${d.getAttribute("data-door")}`)
-            expect([...shown].sort()).toEqual(["desktop/closed", "desktop/open", "narrow/closed", "narrow/open"])
+            expect([...shown].sort()).toEqual(["narrow/closed", "narrow/open", "wide/closed", "wide/open"])
         })
 
         it("shows PagerDoors in the middle, on the first and on the last page", () => {

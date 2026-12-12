@@ -1,6 +1,9 @@
 import type { Config } from "tailwindcss"
 import typography from "@tailwindcss/typography"
 import tailwindcssAnimate from "tailwindcss-animate"
+import plugin from "tailwindcss/plugin"
+
+import { LODGE_ATTRIBUTE, LODGE_OUTSIDE } from "./lib/building/lodge"
 
 /**
  * The only Tailwind config. `darkMode: ["selector", '[data-theme="dark"]']` lets
@@ -144,6 +147,13 @@ const config: Config = {
                 "ds-measure": "var(--ds-measure)",
                 "ds-map": MAP_WIDTH,
                 "ds-map-small": "358px",
+                // LodgeExterior frame widths from the mock (Maze.dc.html SW): 1000 wide, 358 narrow.
+                "ds-lodge": "1000px",
+                "ds-lodge-narrow": "358px",
+            },
+            // The first screen of Home lies over everything, the sticky header (z-50) included.
+            zIndex: {
+                "ds-lodge": "60",
             },
             gridTemplateColumns: {
                 "ds-kv": "max-content minmax(0, 1fr)",
@@ -199,6 +209,11 @@ const config: Config = {
             },
         },
     },
-    plugins: [tailwindcssAnimate, typography],
+    plugins: [
+        tailwindcssAnimate,
+        typography,
+        // lodge-outside: shows the first screen of Home only while <html> carries data-lodge="outside".
+        plugin(({ addVariant }) => addVariant("lodge-outside", `html[${LODGE_ATTRIBUTE}="${LODGE_OUTSIDE}"] &`)),
+    ],
 }
 export default config

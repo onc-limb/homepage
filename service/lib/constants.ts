@@ -56,9 +56,12 @@ export const SOCIAL_LINKS: SocialLink[] = [
     },
 ]
 
+// The path of Home (the info center and the first screen of the lodge).
+export const HOME_HREF = "/"
+
 export const NAV_ITEMS: NavItem[] = [
     {
-        href: "/",
+        href: HOME_HREF,
         label: "案内",
         description: "案内所",
     },

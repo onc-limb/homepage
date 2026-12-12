@@ -77,16 +77,20 @@ export interface GuideRoomItem {
     target: GuideTarget
 }
 
+// 行き先は、リンク（href）か、押すと処理を呼ぶボタン（onClick。「外から見る」）
+export type GuideDestination = { label: string; href: string } | { label: string; onClick: () => void }
+
 export interface GuideView {
     text: string
     papers: GuidePaperLine[]
-    destinations: { label: string; href: string }[] // 外のサイトかどうかは DoorButton が href から判定し、↗ を付ける
+    destinations: GuideDestination[] // 外のサイトかどうかは DoorButton が href から判定し、↗ を付ける
     rooms: { scope: "floor" | "room"; items: GuideRoomItem[] }
 }
 
 // 分類の「件数か一言」。一言（note）がなければ件数
 export const groupLine = (group: FloorGroup, count: number): string => group.note ?? `${count} 件`
 
+const LEAVE_LABEL = "外から見る"
 const SELECT_HINT = "部屋を押すと、中身をお見せします。"
 const PAPERS_HINT = "置いてあるものは、下のとおりです。"
 const NEW_TAB_HINT = "外のサイトが別のタブで開きます。"
@@ -197,16 +201,33 @@ function neighbourItems(floor: FloorId): GuideRoomItem[] {
 export const toggleSearch = (active: string | null, command: string): string | null =>
     active === command ? null : command
 
+// 階を選んでいるときの行き先。件数を数える探しものの最中（モック 651-652）と階のページには出さない
+function floorDestinations(
+    place: GuidePlace,
+    floorId: FloorId,
+    search: SearchResult | null,
+    onLeave: (() => void) | undefined
+): GuideDestination[] {
+    if (place !== "info" || search?.counted) return []
+    const floor = findFloor(floorId)
+    return [
+        { label: `${floor.label} のページへ`, href: floor.url },
+        ...(onLeave ? [{ label: LEAVE_LABEL, onClick: onLeave }] : []),
+    ]
+}
+
 export function composeGuide({
     place,
     data,
     focus,
     search,
+    onLeave,
 }: {
     place: GuidePlace
     data: GuideFloorData
     focus: GuideFocus
     search: SearchResult | null
+    onLeave?: () => void // 案内所だけが渡す。階を選んでいるときの「外から見る」の行き先になる
 }): GuideView {
     if (focus.kind === "stairs") {
         return {
@@ -235,12 +256,10 @@ export function composeGuide({
         }
     }
 
-    const floor = findFloor(data.floor)
     return {
         text: floorText(place, data.floor, search),
         papers: data.groups,
-        destinations:
-            place === "info" ? [{ label: `${floor.label} のページへ`, href: floor.url }] : [],
+        destinations: floorDestinations(place, data.floor, search, onLeave),
         rooms: { scope: "floor", items: [...data.rooms.map(roomItem), stairsItem()] },
     }
 }

@@ -2,11 +2,14 @@
 
 import { useRef } from "react"
 
+import type { GuideDestination } from "@/lib/building/guide"
+
 import { CONTACT_DOOR } from "./contact-door"
 import { DoorButton } from "./DoorButton"
 import { FOCUS_RING } from "./focus-styles"
 import { HEADING_MINOR } from "./heading-styles"
 import { TEXT_LINK } from "./link-styles"
+import { MUTED_PROSE } from "./text-styles"
 
 export class GuidePcInputError extends Error {
     constructor(message: string) {
@@ -19,8 +22,6 @@ export type GuidePaper = {
     title: string
     line: string
 }
-
-export type GuideDestination = { label: string; href: string } | { label: string; onClick: () => void }
 
 // A room item is a link door when it has an href, otherwise a button that calls onSelect(id).
 export type GuideRoom = {
@@ -61,7 +62,6 @@ const ROOMS_HEADING = {
     room: "つながっている部屋",
 } as const
 
-const MUTED_PROSE = "font-ds-prose text-ds-sm text-ds-fg-muted"
 const MUTED_LABEL = `${MUTED_PROSE} font-normal`
 const SECTION_LABEL = `mt-ds-3 ${MUTED_LABEL}`
 const STACK_LIST = "mt-ds-1 flex flex-col gap-ds-1"

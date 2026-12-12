@@ -261,6 +261,45 @@ describe("home order and content", () => {
     })
 })
 
+describe("home first screen (the lodge seen from outside)", () => {
+    async function renderDocument(): Promise<Document> {
+        const html = renderToStaticMarkup(await TopPage())
+        return new DOMParser().parseFromString(html, "text/html")
+    }
+    const entrances = (doc: Document) => Array.from(doc.querySelectorAll<HTMLElement>('[data-part="lodge-entrance"]'))
+
+    it("is in the HTML from the start as one button, outside <main>", async () => {
+        const doc = await renderDocument()
+        const found = entrances(doc)
+        expect(found, "one first screen").toHaveLength(1)
+        const [entrance] = found
+        expect(entrance.tagName).toBe("BUTTON")
+        expect(entrance.getAttribute("type")).toBe("button")
+        expect(entrance.closest("main"), "not inside main").toBeNull()
+        expect(precedes(entrance, doc.querySelector("main")!), "before main").toBe(true)
+    })
+
+    it("is hidden unless <html> carries data-lodge=\"outside\", so the info center reads without JavaScript", async () => {
+        const [entrance] = entrances(await renderDocument())
+        expect(entrance.classList.contains("hidden"), "hidden by default").toBe(true)
+        expect(entrance.classList.contains("lodge-outside:flex"), "shown by the lodge-outside variant").toBe(true)
+        // The info center is in <main> as before (the tests above), next to the first screen.
+    })
+
+    it("holds only the title, the exterior and the one line", async () => {
+        const [entrance] = entrances(await renderDocument())
+        expect(entrance.textContent).toBe(`${TITLE}建物を押すと、中に入ります`)
+        expect(entrance.querySelectorAll('[data-part="lodge-exterior"]').length, "the exterior").toBeGreaterThan(0)
+        expect(entrance.querySelector("a, button, h1, h2, input"), "nothing else to press or read as a heading").toBeNull()
+    })
+
+    it("keeps the single h1 in <main>", async () => {
+        const doc = await renderDocument()
+        expect(doc.querySelectorAll("h1")).toHaveLength(1)
+        expect(doc.querySelector("h1")!.closest("main")).not.toBeNull()
+    })
+})
+
 describe("home source", () => {
     it("imports neither lib/stats nor components/animations", () => {
         const source = fs.readFileSync(path.resolve(__dirname, "page.tsx"), "utf-8")
