@@ -11,10 +11,9 @@ import tailwindConfig from "../../tailwind.config"
  * the old animation parts, the old fonts, the old tokens and classes, their
  * Tailwind mappings and the dependencies only they used are gone.
  *
- * The old-design base CSS (`@layer base` in app/globals.css) still paints the
- * body, the headings, the selection and the scrollbar of every page, so the
- * tokens it reads stay (KEPT_LEGACY_TOKENS). Removing them would change every
- * page; they are reported instead of removed.
+ * The base CSS (`@layer base` in app/globals.css) reads only the --ds-*
+ * tokens, so the old tokens it used to read (REMOVED_LEGACY_TOKENS) and the
+ * old theme blocks that defined them are gone as well.
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -38,8 +37,8 @@ const REMOVED_FONT_VARS = [
 /** The design system fonts, the only ones the root layout loads. */
 const DS_FONT_LOADERS = ["M_PLUS_1", "M_PLUS_1_Code"]
 
-/** Old tokens the base CSS still reads, and the selectors of the blocks that define them. */
-const KEPT_LEGACY_TOKENS = [
+/** Old tokens the base CSS used to read, removed with the old theme blocks (#316). */
+const REMOVED_LEGACY_TOKENS = [
     "--font-sans",
     "--bg",
     "--fg",
@@ -48,7 +47,8 @@ const KEPT_LEGACY_TOKENS = [
     "--accent-soft",
     "--hairline-strong",
 ]
-const KEPT_LEGACY_THEME_TOKENS = KEPT_LEGACY_TOKENS.filter((name) => name !== "--font-sans")
+/** Any mention of a removed token name (`--bg`, but not `--ds-bg` nor `--bg-elev`). */
+const removedTokenRe = (name: string) => new RegExp(`(?<![\\w-])${escapeRe(name)}(?![\\w-])`)
 
 /** Animation selectors and keyframes (#314). */
 const ANIMATION_SELECTORS = [
@@ -309,29 +309,35 @@ describe("#315 fonts", () => {
 })
 
 describe("#316 old tokens and classes", () => {
-    it("defines only the old tokens the base CSS still reads", () => {
-        expect(declaredLegacyTokens.sort()).toEqual([...KEPT_LEGACY_TOKENS].sort())
+    it("defines no custom property other than --ds-* in app/globals.css", () => {
+        // Guards against a broken parser silently yielding no blocks
+        expect(cssBlocks.some((block) => "--ds-bg" in block.vars)).toBe(true)
+        expect(declaredLegacyTokens).toEqual([])
     })
 
-    it("keeps each kept theme token for both themes", () => {
-        const legacyThemeBlocks = cssBlocks.filter((block) => "--bg" in block.vars)
-        expect(legacyThemeBlocks.map((block) => block.selectors)).toEqual([
-            [":root", ':root[data-theme="dark"]'],
-            [':root[data-theme="light"]', '[data-theme="light"]'],
-        ])
-        for (const block of legacyThemeBlocks) {
-            expect(Object.keys(block.vars).sort(), block.selectors.join(", ")).toEqual(
-                [...KEPT_LEGACY_THEME_TOKENS].sort(),
-            )
-        }
-    })
-
-    it("reads every kept old token somewhere in app/globals.css", () => {
-        // A kept token that nothing reads any more must be removed, not kept
-        const unread = KEPT_LEGACY_TOKENS.filter(
-            (name) => !new RegExp(`var\\(${escapeRe(name)}(?![\\w-])`).test(strippedCss),
+    it("has removed the old theme blocks from app/globals.css", () => {
+        const legacyThemeBlocks = cssBlocks.filter((block) =>
+            Object.keys(block.vars).some((name) => REMOVED_LEGACY_TOKENS.includes(name)),
         )
-        expect(unread).toEqual([])
+        expect(legacyThemeBlocks.map((block) => block.selectors)).toEqual([])
+    })
+
+    it.each(REMOVED_LEGACY_TOKENS)("no longer mentions the removed token %s in app/globals.css", (name) => {
+        // Neither defined nor read with var(), and not named in a comment either
+        expect(globalsCss).not.toMatch(removedTokenRe(name))
+    })
+
+    it("mentions no removed token anywhere in app or components (tests included)", () => {
+        const files = allFiles.filter((key) => key.startsWith("app/") || key.startsWith("components/"))
+        // Guards against an empty walk
+        expect(files.length).toBeGreaterThan(50)
+        const offenders = files.flatMap((key) => {
+            const source = readService(key)
+            return REMOVED_LEGACY_TOKENS.filter((name) => removedTokenRe(name).test(source)).map(
+                (name) => `${key}: ${name}`,
+            )
+        })
+        expect(offenders).toEqual([])
     })
 
     it("has removed the old component and utility layers from app/globals.css", () => {

@@ -52,7 +52,7 @@ export function MobileNav({ pathname }: { pathname: string }) {
                                 <span className={`font-ds-prose underline underline-offset-4${active ? ` ${CURRENT_NAV_ITEM}` : ""}`}>
                                     {item.label}
                                 </span>
-                                <span className="text-ds-sm text-ds-link">{toPromptPath(item.href)}</span>
+                                <span className="font-ds text-ds-sm text-ds-link">{toPromptPath(item.href)}</span>
                             </Link>
                         )
                     })}

@@ -147,6 +147,17 @@ describe("MobileNav items", () => {
         })
     })
 
+    it("sets the virtual path in the ds font itself, not through the page default", async () => {
+        await renderAt("/2f/skills")
+        await click(toggle())
+        for (const link of links()) {
+            const path = toPromptPath(link.getAttribute("href")!)
+            const pathEl = elementWithText(link, path)
+            expect(pathEl, `${path} path`).toBeDefined()
+            expect(pathEl!.classList.contains("font-ds"), path).toBe(true)
+        }
+    })
+
     it("shows the home path as ~ and each floor under ~/", async () => {
         await renderAt("/")
         await click(toggle())

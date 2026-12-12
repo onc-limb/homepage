@@ -3,50 +3,10 @@
 @tailwind utilities;
 
 /* ============================================================
-   Old-design tokens the base CSS below still reads (body, headings,
-   selection, scrollbar). Everything else of the old design is removed.
-   ============================================================ */
-:root {
-    /* Type — system font stack for the base CSS. The design system fonts are
-       --ds-font / --ds-font-prose below. */
-    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-
-:root,
-:root[data-theme="dark"] {
-    color-scheme: dark;
-
-    --bg: #0a1020;
-    --hairline-strong: rgba(140, 170, 230, 0.28);
-
-    --fg: #e6ecfb;
-    --fg-strong: #ffffff;
-
-    --accent: #5b8def;
-    --accent-soft: rgba(91, 141, 239, 0.16);
-}
-
-/* Also matched on non-root elements so a subtree can opt into the light
-   palette regardless of the site theme. */
-:root[data-theme="light"],
-[data-theme="light"] {
-    color-scheme: light;
-
-    --bg: #f2f5fb;
-    --hairline-strong: rgba(20, 40, 90, 0.18);
-
-    --fg: #0f1830;
-    --fg-strong: #050b1c;
-
-    --accent: #2f6be0;
-    --accent-soft: rgba(47, 107, 224, 0.1);
-}
-
-/* ============================================================
    Design system tokens (--ds-*). Spec: docs/design-system.md §3.
    Colors are defined per theme and also match nested data-theme
-   elements so /design can show both themes side by side. The legacy
-   theme blocks above are intentionally left untouched.
+   elements so /design can show both themes side by side. color-scheme
+   lives in the theme blocks so native controls follow the theme.
    ============================================================ */
 :root {
     --ds-font: var(--font-m-plus-1-code, monospace), monospace;
@@ -71,6 +31,8 @@
 :root,
 :root[data-theme="dark"],
 [data-theme="dark"] {
+    color-scheme: dark;
+
     --ds-bg: #12241a;
     --ds-surface: #1a3125;
     --ds-fg: #e9ecdd;
@@ -102,6 +64,8 @@
 
 :root[data-theme="light"],
 [data-theme="light"] {
+    color-scheme: light;
+
     --ds-bg: #e6efcf;
     --ds-surface: #f6f9ea;
     --ds-fg: #1e2a1a;
@@ -147,14 +111,20 @@
         padding: 0;
     }
 
+    /* Tailwind's preflight gives these ui-monospace, which the body font does not reach. */
+    code,
+    kbd,
+    samp,
+    pre {
+        font-family: var(--ds-font);
+    }
+
     body {
-        font-family: var(--font-sans);
-        background: var(--bg);
-        color: var(--fg);
+        font-family: var(--ds-font);
+        background: var(--ds-bg);
+        color: var(--ds-fg);
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
-        font-feature-settings: "ss01", "cv01";
-        letter-spacing: 0.005em;
         overflow-x: hidden;
         min-height: 100vh;
     }
@@ -183,36 +153,10 @@
     h3,
     h4 {
         margin: 0;
-        font-weight: 500;
-        letter-spacing: -0.02em;
-        color: var(--fg-strong);
     }
 
     p {
         margin: 0;
-    }
-
-    ::selection {
-        background: var(--accent-soft);
-        color: var(--fg-strong);
-    }
-
-    ::-webkit-scrollbar {
-        width: 10px;
-        height: 10px;
-    }
-
-    ::-webkit-scrollbar-track {
-        background: transparent;
-    }
-
-    ::-webkit-scrollbar-thumb {
-        background: var(--hairline-strong);
-        border-radius: 999px;
-    }
-
-    ::-webkit-scrollbar-thumb:hover {
-        background: var(--accent);
     }
 }
 
