@@ -7,7 +7,7 @@ import { FLOORS, findFloor, findGroup, type FloorId, type GroupSlug } from "@/li
 import { layoutFloor, type FloorLayout, type LayoutEntry } from "@/lib/building/layout"
 import { categoryOrder } from "@/lib/skills-meta"
 
-import { PeekBand, PeekBandInputError } from "../PeekBand"
+import { PEEK_BAND_LABEL, PeekBand, PeekBandInputError } from "../PeekBand"
 import { detailPeek, groupPeek, peekLine, peekMap, readPeek } from "./peek-band"
 import { peekBands, precedes, render } from "./render"
 
@@ -235,6 +235,16 @@ describe("PeekBand accessibility", () => {
         const map = peekMap(groupBand("skills"))
         expect(has(map, "max-w-ds-map-small")).toBe(true)
         expect(has(map, "md:max-w-ds-map")).toBe(false)
+    })
+
+    it("is a navigation landmark named by PEEK_BAND_LABEL", () => {
+        const detail = band(
+            render(<PeekBand floor="3f" group="portfolios" layout={LAYOUTS["3f"]} room="portfolios" title="ClimbInsight" />),
+        )
+        for (const root of [groupBand("skills"), detail]) {
+            expect(root.tagName).toBe("NAV")
+            expect(root.getAttribute("aria-label")).toBe(PEEK_BAND_LABEL)
+        }
     })
 
     it("has no links besides the doors, and reads the place as text outside aria-hidden", () => {

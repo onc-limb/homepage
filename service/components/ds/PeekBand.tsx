@@ -30,6 +30,9 @@ export class PeekBandInputError extends Error {
 
 const PLACE_SEPARATOR = " › "
 
+/** The accessible name of the band: it is a navigation landmark (the doors) before the h1. */
+export const PEEK_BAND_LABEL = "いまいる場所"
+
 const CURRENT_FLOOR_FRAME = "border-2 border-ds-prompt bg-ds-surface font-bold"
 const OTHER_FLOOR_FRAME = "border border-ds-border-strong"
 
@@ -73,7 +76,8 @@ export function PeekBand({ floor: floorId, group: slug, layout, room, title }: P
     }
 
     return (
-        <div
+        <nav
+            aria-label={PEEK_BAND_LABEL}
             data-part="peek-band"
             className="flex flex-col gap-ds-3 border-y border-ds-border py-ds-3 md:flex-row md:items-center md:gap-ds-4"
         >
@@ -113,6 +117,6 @@ export function PeekBand({ floor: floorId, group: slug, layout, room, title }: P
                     ))}
                 </div>
             </div>
-        </div>
+        </nav>
     )
 }
