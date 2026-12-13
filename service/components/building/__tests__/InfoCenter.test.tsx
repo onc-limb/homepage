@@ -102,7 +102,7 @@ const GUIDES = Object.fromEntries(
     FLOORS.map((floor) => [floor.id, buildGuideFloorData(LAYOUTS[floor.id], onFloor(floor.id))])
 ) as Record<FloorId, GuideFloorData>
 const SEARCHES = runSearches(ENTRIES)
-const AI = SEARCHES.find((result) => result.command === "grep -rl ai ~")!
+const AI = SEARCHES.find((result) => result.command === "grep -rliE 'ai|llm|ml|mlops|openai' ~")!
 const TREE = SEARCHES.find((result) => result.command === "tree -d -L 2 ~")!
 
 const FLOOR_ORDER = FLOORS.map((floor) => floor.id)

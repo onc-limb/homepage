@@ -52,7 +52,7 @@ type TreeSearch = {
 
 export type Search = PaperSearch | TreeSearch
 
-// 前後が英字でない位置にあるときだけ当たる（ai-llm・「AIドキュメント検索」は当たり、Tailwind・container は当たらない）
+// 語ごとに、前後が英字でない位置にあるときだけ当たる（ai-llm・「AIドキュメント検索」は当たり、Tailwind・container は当たらない）
 const wordPattern = (word: string): RegExp => new RegExp(`(?<![A-Za-z])${word}(?![A-Za-z])`, "i")
 
 // 見る欄は題名・一行・タグ・分野。分野はスキルの紙の room（ほかの紙の room は分類の slug なので見ない）
@@ -61,20 +61,20 @@ function fieldsOf(entry: SearchEntry): string[] {
     return [entry.title, entry.excerpt, ...entry.tags, ...category]
 }
 
-const wordSearch = (label: string, word: string, oneLine: string): PaperSearch => {
-    const pattern = wordPattern(word)
+const wordSearch = (label: string, words: readonly string[], oneLine: string): PaperSearch => {
+    const patterns = words.map(wordPattern)
     return {
         kind: "papers",
         label,
-        command: `grep -rl ${word} ~`,
+        command: `grep -rliE '${words.join("|")}' ~`,
         oneLine,
-        matches: (entry) => fieldsOf(entry).some((field) => pattern.test(field)),
+        matches: (entry) => fieldsOf(entry).some((field) => patterns.some((pattern) => pattern.test(field))),
     }
 }
 
 export const SEARCHES: readonly Search[] = [
-    wordSearch("AI に関わるもの", "ai", "AI に関わる紙が見つかりました"),
-    wordSearch("設計に関わるもの", "architecture", "設計に関わる紙が見つかりました"),
+    wordSearch("AI に関わるもの", ["ai", "llm", "ml", "mlops", "openai"], "AI に関わる紙が見つかりました"),
+    wordSearch("設計に関わるもの", ["architecture", "アーキテクチャ", "設計"], "設計に関わる紙が見つかりました"),
     {
         kind: "papers",
         label: "いちばん得意な技術",
