@@ -346,3 +346,23 @@ describe("retired dependencies", () => {
         expect(direct).toEqual([])
     })
 })
+
+describe("the router OpenNext runs the redirects with", () => {
+    // @opennextjs/aws matches next.config redirects with path-to-regexp ^6 (parse() returns an array).
+    // A bare `path-to-regexp` override once forced 8.x on it, and every redirect answered 500 at runtime
+    // while the build and the tests above still passed.
+    it("keeps the path-to-regexp override to the vulnerable 8.x range only", () => {
+        const pkg = JSON.parse(fs.readFileSync(path.join(SERVICE_ROOT, "package.json"), "utf-8"))
+        const overrides = Object.keys(pkg.pnpm?.overrides ?? {})
+        expect(overrides).not.toContain("path-to-regexp")
+        expect(overrides).toContain("path-to-regexp@>=8.0.0 <8.4.0")
+    })
+
+    it("resolves path-to-regexp 6 for @opennextjs/aws in pnpm-lock.yaml", () => {
+        const lockfile = fs.readFileSync(path.join(SERVICE_ROOT, "pnpm-lock.yaml"), "utf-8")
+        const snapshots = lockfile.slice(lockfile.indexOf("\nsnapshots:"))
+        const block = snapshots.match(/^ {2}'@opennextjs\/aws@[^\n]*\n((?: {4,}[^\n]*\n)+)/m)
+        expect(block).not.toBeNull()
+        expect(block![1]).toMatch(/^ {6}path-to-regexp: 6\.\d+\.\d+$/m)
+    })
+})
