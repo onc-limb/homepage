@@ -6,80 +6,76 @@ import { BOXED_SURFACE } from "@/components/ds/surface-styles"
 import { render } from "../../ds/__tests__/render"
 import { ArchDiagram } from "../ArchDiagram"
 
+import { parseColorTokens, readSpec } from "@/lib/__tests__/design-system-spec"
+
 /**
  * ArchDiagram contract tests.
  *
- * The diagram is redrawn with ds tokens only: colors come from fill-ds-* /
+ * The diagram shows only what the repository says about the site today:
+ * Next.js on Cloudflare Workers via OpenNext, deployed by Workers Builds from
+ * the GitHub repository, Turso (libSQL) for the contacts and the article
+ * redirects, and Slack / the send_email binding for the contact notices.
+ * Nothing it cannot confirm (R2, KV, D1, an AI API, RSS, GitHub Actions,
+ * NextAuth, Next.js 15) is drawn or described.
+ *
+ * The svg is one image with a Japanese name and a text description, tied to
+ * it with aria-describedby, that names every box and every flow. The box
+ * borders and the cluster lines use fg-muted (accent for the main box), which
+ * are 3:1 or more against bg and surface in both themes.
+ *
+ * It is still drawn with ds tokens only: colors come from fill-ds-* /
  * stroke-ds-* / text-ds-* / border-ds-* / bg-ds-* classes, text from the ds
  * font classes, the frame from the shared boxed surface. No inline styles, no
- * rounded corners, no animation class, no old CSS variables. What the diagram
- * shows (boxes, clusters, arrows, labels, legend and their geometry) stays the
- * same as before.
+ * rounded corners, no animation class, no old CSS variables.
  */
 
-/** Every svg text in document order, as the diagram showed it before the redraw. */
-const SVG_TEXTS = [
-    "USER",
-    "User",
-    "browser",
-    "CLOUDFLARE EDGE",
+/** Cluster labels, in document order. */
+const CLUSTERS = ["利用者", "Cloudflare", "外部のサービス", "GitHub"]
+
+/** Box labels, in document order. */
+const BOXES = [
+    "利用者",
     "Cloudflare Workers",
-    "OpenNext / Next.js 15 App Router",
-    "RSC · Server Actions · NextAuth",
+    "メール送信",
+    "Workers Builds",
+    "Turso",
+    "Slack",
+    "GitHub リポジトリ",
+]
+
+/** The flows: from box, to box, label. Request flows are dashed accent, deploy flows solid fg-muted. */
+const REQUEST_FLOWS = [
+    ["利用者", "Cloudflare Workers", "HTTPS"],
+    ["Cloudflare Workers", "Turso", "保存・参照"],
+    ["Cloudflare Workers", "Slack", "問い合わせの通知"],
+    ["Cloudflare Workers", "メール送信", "問い合わせの通知"],
+] as const
+const DEPLOY_FLOWS = [
+    ["GitHub リポジトリ", "Workers Builds", "main へのマージ"],
+    ["Workers Builds", "Cloudflare Workers", "デプロイ"],
+] as const
+const FLOWS = [...REQUEST_FLOWS, ...DEPLOY_FLOWS]
+
+/** Things the repository does not confirm; they must not appear in the drawing or the description. */
+const NOT_DRAWN = [
     "R2",
-    "images / md",
-    "KV Cache",
-    "ISR cache",
-    "Cloudflare D1",
-    "SQLite · Drizzle ORM",
-    "books · notes · views",
-    "EXTERNAL",
-    "OpenAI / Anthropic",
-    "news summary",
-    "RSS / GitHub Trending",
-    "scheduled fetch",
-    "CI / CD",
+    "KV",
+    "D1",
+    "OpenAI",
+    "Anthropic",
+    "RSS",
     "GitHub Actions",
-    "Wrangler deploy",
-    "GitHub Repo (main)",
-    "HTTPS",
-    "SQL",
-    "fetch",
-    "cron",
-    "deploy",
+    "NextAuth",
+    "Next.js 15",
+    "Cloudflare Pages",
+    "news",
+    "ニュース",
 ]
 
-/** [x, y, width, height] of the 4 clusters and the 9 boxes, in document order. */
-const RECTS = [
-    [20, 20, 160, 440],
-    [50, 200, 100, 60],
-    [220, 20, 320, 440],
-    [260, 80, 240, 80],
-    [260, 200, 110, 60],
-    [390, 200, 110, 60],
-    [260, 320, 240, 80],
-    [580, 20, 300, 240],
-    [620, 80, 220, 60],
-    [620, 170, 220, 60],
-    [580, 280, 300, 180],
-    [620, 330, 220, 60],
-    [620, 400, 220, 40],
-].map((values) => values.map(String))
+/** Old English legend entries. */
+const OLD_LEGEND = ["Core compute", "Storage / external", "request flow", "scheduled / deploy"]
 
-/** The arrow head and the 8 connections. */
-const PATHS = [
-    "M0,0 L10,5 L0,10 z",
-    "M 150 220 C 200 220, 220 120, 260 120",
-    "M 320 160 L 315 200",
-    "M 440 160 L 445 200",
-    "M 380 260 L 380 320",
-    "M 500 110 L 620 110",
-    "M 620 200 L 500 140",
-    "M 620 360 C 540 360, 540 130, 500 130",
-    "M 730 400 L 730 390",
-]
-
-const LEGEND = ["Core compute", "Storage / external", "request flow", "scheduled / deploy"]
+const JAPANESE = /[\u3040-\u30ff\u4e00-\u9fff]/
 
 function diagram() {
     const root = render(<ArchDiagram />)
@@ -90,51 +86,185 @@ function diagram() {
 
 const allElements = (root: Element) => Array.from(root.querySelectorAll("*"))
 
+/** The element the svg's aria-describedby points at. */
+function description(root: Element, svg: SVGSVGElement): Element {
+    const id = svg.getAttribute("aria-describedby")
+    expect(id, "aria-describedby").toBeTruthy()
+    const el = Array.from(root.querySelectorAll("[id]")).find((candidate) => candidate.id === id) ?? null
+    expect(el, `#${id}`).not.toBeNull()
+    return el!
+}
+
+/** Drawn texts only (the description is not drawn). */
+const drawnTexts = (svg: SVGSVGElement) => Array.from(svg.querySelectorAll("text"))
+
+/** Box rects: filled with the page ground. */
+const boxRects = (svg: SVGSVGElement) => Array.from(svg.querySelectorAll("rect")).filter((r) => r.getAttribute("fill") !== "none")
+/** Cluster rects: no fill, dashed. */
+const clusterRects = (svg: SVGSVGElement) =>
+    Array.from(svg.querySelectorAll("rect")).filter((r) => r.getAttribute("fill") === "none")
+
+/** The first text after a rect is its label. */
+function labelOf(rect: Element): string | null {
+    let next = rect.nextElementSibling
+    while (next && next.tagName !== "text") next = next.nextElementSibling
+    return next?.textContent ?? null
+}
+
+/** Connection paths: every path outside the marker. */
+const connections = (svg: SVGSVGElement) => Array.from(svg.querySelectorAll("path")).filter((p) => !p.closest("marker"))
+
+/** --ds-* name of a ds color class (stroke-ds-fg-muted -> --ds-fg-muted). */
+const tokenOf = (cls: string) => `--ds-${cls.replace(/^(fill|stroke|bg|border|text)-ds-/, "")}`
+
+function luminance(hex: string): number {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+function contrastRatio(a: string, b: string): number {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+}
+
 describe("ArchDiagram content", () => {
-    it("keeps the svg as one labelled image with the same viewBox", () => {
+    it("keeps the svg as one image with a Japanese name", () => {
         const { root, svg } = diagram()
         expect(root.querySelectorAll("svg")).toHaveLength(1)
         expect(svg.getAttribute("role")).toBe("img")
-        expect(svg.getAttribute("aria-label")).toBe("onc-limb.com architecture diagram")
-        expect(svg.getAttribute("viewBox")).toBe("0 0 900 480")
+        expect(svg.getAttribute("aria-label")).toBe("このサイト（onc-limb.com）の構成図")
+        expect(svg.getAttribute("aria-label")).toMatch(JAPANESE)
     })
 
-    it("keeps every label of the clusters, boxes and arrows", () => {
+    it("draws the four clusters with their labels", () => {
         const { svg } = diagram()
-        expect(Array.from(svg.querySelectorAll("text")).map((t) => t.textContent)).toEqual(SVG_TEXTS)
+        const clusters = clusterRects(svg)
+        expect(clusters.map(labelOf)).toEqual(CLUSTERS)
+        for (const rect of clusters) expect(rect.hasAttribute("stroke-dasharray"), labelOf(rect) ?? "").toBe(true)
     })
 
-    it("keeps the position and size of the clusters and boxes", () => {
+    it("draws exactly the boxes of the site today, in order", () => {
         const { svg } = diagram()
-        const rects = Array.from(svg.querySelectorAll("rect")).map((r) =>
-            ["x", "y", "width", "height"].map((name) => r.getAttribute(name)),
-        )
-        expect(rects).toEqual(RECTS)
+        expect(boxRects(svg).map(labelOf)).toEqual(BOXES)
+        // the box labels are the bold texts
+        expect(drawnTexts(svg).filter((t) => t.classList.contains("font-bold")).map((t) => t.textContent)).toEqual(BOXES)
     })
 
-    it("keeps the arrow head and the routes of the arrows", () => {
+    it("draws one arrow per flow: dashed request flows and solid deploy flows", () => {
         const { svg } = diagram()
-        expect(Array.from(svg.querySelectorAll("path")).map((p) => p.getAttribute("d"))).toEqual(PATHS)
-        // every connection still ends with the arrow head
-        const connections = Array.from(svg.querySelectorAll("path")).slice(1)
-        for (const path of connections) {
+        const paths = connections(svg)
+        expect(paths).toHaveLength(FLOWS.length)
+        for (const path of paths) {
             expect(path.getAttribute("marker-end"), path.getAttribute("d") ?? "").toBe("url(#arr)")
+        }
+        const dashed = paths.filter((p) => p.hasAttribute("stroke-dasharray"))
+        const solid = paths.filter((p) => !p.hasAttribute("stroke-dasharray"))
+        expect(dashed).toHaveLength(REQUEST_FLOWS.length)
+        expect(solid).toHaveLength(DEPLOY_FLOWS.length)
+        for (const p of dashed) expect(p.classList.contains("stroke-ds-accent"), p.getAttribute("d") ?? "").toBe(true)
+        for (const p of solid) expect(p.classList.contains("stroke-ds-fg-muted"), p.getAttribute("d") ?? "").toBe(true)
+    })
+
+    it("labels the flows", () => {
+        const { svg } = diagram()
+        const texts = drawnTexts(svg).map((t) => t.textContent ?? "")
+        for (const [, , label] of FLOWS) {
+            expect(texts.some((t) => t.includes(label)), label).toBe(true)
         }
     })
 
-    it("keeps the dashed request flows and the dashed cluster borders", () => {
-        const { svg } = diagram()
-        const dashedPaths = Array.from(svg.querySelectorAll("path[stroke-dasharray]")).map((p) => p.getAttribute("d"))
-        expect(dashedPaths).toEqual(["M 150 220 C 200 220, 220 120, 260 120", "M 380 260 L 380 320"])
-        const dashedRects = Array.from(svg.querySelectorAll("rect[stroke-dasharray]")).map((r) => r.getAttribute("x"))
-        expect(dashedRects).toEqual(["20", "220", "580", "580"])
+    it("draws and describes nothing the repository does not confirm", () => {
+        const { frame } = diagram()
+        const text = frame.textContent ?? ""
+        for (const word of NOT_DRAWN) expect(text, word).not.toContain(word)
     })
 
-    it("keeps the four legend entries below the svg", () => {
+    it("ties a Japanese description of every box and flow to the svg", () => {
+        const { root, svg } = diagram()
+        const desc = description(root, svg)
+        // the description belongs to the diagram itself, so the page still has one svg
+        expect(svg.contains(desc)).toBe(true)
+        expect(desc.tagName.toLowerCase()).toBe("desc")
+        const text = desc.textContent ?? ""
+        expect(text).toMatch(JAPANESE)
+        for (const box of BOXES) expect(text, box).toContain(box)
+        for (const [from, to, label] of FLOWS) {
+            const flow = `${from} → ${to}`
+            expect(text, flow).toContain(from)
+            expect(text, flow).toContain(to)
+            expect(text, flow).toContain(label)
+        }
+    })
+
+    it("keeps four Japanese legend entries below the svg", () => {
         const { frame, svg } = diagram()
-        const text = frame.textContent ?? ""
-        const afterSvg = text.slice(text.indexOf(svg.textContent ?? "") + (svg.textContent ?? "").length)
-        expect(afterSvg).toBe(LEGEND.join(""))
+        const legend = Array.from(frame.children).filter((el) => el !== svg)
+        expect(legend).toHaveLength(1)
+        const entries = Array.from(legend[0].children)
+        expect(entries).toHaveLength(4)
+        for (const entry of entries) expect(entry.textContent ?? "").toMatch(JAPANESE)
+        const text = legend[0].textContent ?? ""
+        for (const old of OLD_LEGEND) expect(text, old).not.toContain(old)
+    })
+})
+
+describe("ArchDiagram line contrast", () => {
+    const tokens = parseColorTokens(readSpec())
+    const valueOf = (name: string, theme: "light" | "dark") => {
+        const token = tokens.find((t) => t.name === name)
+        expect(token, name).toBeDefined()
+        return token![theme]
+    }
+
+    it("draws the box borders in fg-muted and the main box in accent, on the page ground", () => {
+        const { svg } = diagram()
+        for (const rect of boxRects(svg)) {
+            const label = labelOf(rect) ?? ""
+            expect(rect.classList.contains("fill-ds-bg"), `${label} fill`).toBe(true)
+            const expected = label === "Cloudflare Workers" ? "stroke-ds-accent" : "stroke-ds-fg-muted"
+            expect(Array.from(rect.classList).filter((c) => c.startsWith("stroke-ds-")), label).toEqual([expected])
+        }
+    })
+
+    it("draws the cluster lines in fg-muted", () => {
+        const { svg } = diagram()
+        for (const rect of clusterRects(svg)) {
+            expect(Array.from(rect.classList).filter((c) => c.startsWith("stroke-ds-")), labelOf(rect) ?? "").toEqual([
+                "stroke-ds-fg-muted",
+            ])
+        }
+    })
+
+    it("uses neither border token inside the frame", () => {
+        // the frame itself keeps the shared boxed surface (border-ds-border); its contents do not use it
+        const { frame } = diagram()
+        const classes = allElements(frame).flatMap((el) => Array.from(el.classList))
+        expect(classes.filter((c) => /-ds-border(-strong)?$/.test(c))).toEqual([])
+    })
+
+    it("draws the legend swatches with the same tokens as the boxes", () => {
+        const { frame } = diagram()
+        expect(frame.querySelector(".border-ds-accent"), "accent swatch").not.toBeNull()
+        expect(frame.querySelector(".border-ds-fg-muted"), "fg-muted swatch").not.toBeNull()
+    })
+
+    it.each(["light", "dark"] as const)("keeps every rect line 3:1 or more against bg and surface (%s)", (theme) => {
+        const { svg } = diagram()
+        const strokes = new Set(
+            Array.from(svg.querySelectorAll("rect")).flatMap((r) =>
+                Array.from(r.classList).filter((c) => c.startsWith("stroke-ds-")),
+            ),
+        )
+        expect(strokes.size).toBeGreaterThan(0)
+        for (const stroke of strokes) {
+            for (const ground of ["--ds-bg", "--ds-surface"]) {
+                const ratio = contrastRatio(valueOf(tokenOf(stroke), theme), valueOf(ground, theme))
+                expect(ratio, `${stroke} on ${ground} = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(3)
+            }
+        }
     })
 })
 
@@ -183,7 +313,7 @@ describe("ArchDiagram ds tokens", () => {
             } else if (fill !== "none") {
                 expect(colorClasses.some((c) => c.startsWith("fill-ds-")), `${label} fill color`).toBe(true)
             }
-            if (el.tagName !== "text" && !(el.tagName === "path" && el.getAttribute("d") === PATHS[0])) {
+            if (el.tagName !== "text" && !(el.tagName === "path" && el.closest("marker") !== null)) {
                 expect(colorClasses.some((c) => c.startsWith("stroke-ds-")), `${label} stroke color`).toBe(true)
             }
         }
@@ -196,19 +326,11 @@ describe("ArchDiagram ds tokens", () => {
         }
     })
 
-    it("draws the accent boxes and the core flows in the accent color", () => {
+    it("draws the main box in the accent color and the other boxes without it", () => {
         const { svg } = diagram()
-        const rectOf = (label: string) => {
-            const text = Array.from(svg.querySelectorAll("text")).find((t) => t.textContent === label)!
-            let prev = text.previousElementSibling
-            while (prev && prev.tagName !== "rect") prev = prev.previousElementSibling
-            return prev!
-        }
-        for (const label of ["Cloudflare Workers", "Cloudflare D1"]) {
-            expect(rectOf(label).classList.contains("stroke-ds-accent"), label).toBe(true)
-        }
-        for (const label of ["R2", "KV Cache", "GitHub Actions"]) {
-            expect(rectOf(label).classList.contains("stroke-ds-accent"), label).toBe(false)
+        for (const rect of boxRects(svg)) {
+            const label = labelOf(rect) ?? ""
+            expect(rect.classList.contains("stroke-ds-accent"), label).toBe(label === "Cloudflare Workers")
         }
     })
 
@@ -224,5 +346,21 @@ describe("ArchDiagram ds tokens", () => {
         expect(nonDs).toEqual([])
         expect(frame.querySelector(".border-ds-accent"), "accent swatch").not.toBeNull()
         expect(frame.querySelector(".border-dashed"), "dashed line sample").not.toBeNull()
+    })
+})
+
+describe("ArchDiagram layout", () => {
+    it("starts every box 50 or more below the top of its cluster, under the cluster label", () => {
+        // The cluster label sits at y + 22, so a box closer than 50 to the top covers it.
+        const { svg } = diagram()
+        const num = (el: Element, name: string) => Number(el.getAttribute(name))
+        for (const cluster of clusterRects(svg)) {
+            const [cx, cy, cw, ch] = ["x", "y", "width", "height"].map((name) => num(cluster, name))
+            for (const box of boxRects(svg)) {
+                const [bx, by] = [num(box, "x"), num(box, "y")]
+                if (bx < cx || bx > cx + cw || by < cy || by > cy + ch) continue
+                expect(by - cy, `${labelOf(box)} in ${labelOf(cluster)}`).toBeGreaterThanOrEqual(50)
+            }
+        }
     })
 })
