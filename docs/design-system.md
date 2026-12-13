@@ -321,6 +321,7 @@ AdSense は続ける。広告は分類と詳細のページの末尾にだけ置
 SNS で共有されたときのカードの画像。作品の詳細（`/3f/portfolios/<id>`）だけが専用の画像を持ち、ほかのページは共通の `/og-default.png`（1200×630）のまま。
 
 - 画像は `app/3f/portfolios/[id]/opengraph-image.tsx` が、作品ごとにビルド時に作る（リクエストのたびには作らない）。存在しない id は 404。大きさは 1200×630 の PNG。
+- 本番の Workers では、ビルド時の PNG を static assets から配る（`service/open-next.config.ts` の `staticAssetsIncrementalCache` と、`service/wrangler.jsonc` の build.command の `populateCache local`）。これが無いと Worker がルートを動かし、字体を読めずに 500 になる。
 - 描くものは、作品の題名・一行の説明・サイトの名前（`onclimb 山荘`）。装飾（影・グラデーション・角丸・アイコン・画像）は足さない。
 - 色は dark のトークンの値（地は `bg`、題名は `fg`、一行の説明は `fg-muted`、サイトの名前は `accent`）。書体は `M PLUS 1 Code`（`font` の書体）。
 - 余白は `space-5`（外側の余白）と `space-4`（題名と一行の説明の間）、行間は `leading` の値で描く。字の大きさだけは、1200×630 の画像に合う大きさのトークンが無い（最大の `text-xl` でも 1.75rem）ので、`lib/og-image.ts` の `OG_IMAGE_FONT_SIZES` に名前を付けて 1 か所に置く。部品に数値を直に書かない。
