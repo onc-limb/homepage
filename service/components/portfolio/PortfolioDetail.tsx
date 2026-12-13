@@ -11,8 +11,8 @@ import { PROSE_LIST } from "@/components/ds/prose-styles"
 import { TextLink } from "@/components/ds/TextLink"
 import { JsonLd } from "@/components/seo"
 import { findGroup, type FloorGroup } from "@/lib/building/floors"
-import { projectHref, projectVirtualPath, type Project, type ProjectLinks } from "@/lib/portfolio"
-import { absoluteUrl, breadcrumbJsonLd, createPageMetadata, SITE_NAME } from "@/lib/seo"
+import { projectHref, projectOgImagePath, projectVirtualPath, type Project, type ProjectLinks } from "@/lib/portfolio"
+import { absoluteUrl, breadcrumbJsonLd, createPageMetadata, OG_IMAGE_SIZE, SITE_NAME } from "@/lib/seo"
 import { ArchDiagram } from "./ArchDiagram"
 
 // The architecture diagram is drawn for this project only.
@@ -93,6 +93,7 @@ export function portfolioDetailMetadata(project: Project): Metadata {
         title: project.title,
         description: project.description,
         path: projectHref(project),
+        image: { url: projectOgImagePath(project), ...OG_IMAGE_SIZE, alt: project.title },
     })
 }
 

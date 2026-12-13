@@ -277,6 +277,12 @@ describe.each(PAGES)("$file frame", (page) => {
         expect((metadata?.description as string).length).toBeGreaterThan(0)
         expect(String(metadata?.alternates?.canonical)).toMatch(new RegExp(`${group.url}$`))
     })
+
+    it("keeps the shared default image for og:image and twitter:image", async () => {
+        const metadata = page.module.metadata ?? (await page.module.generateMetadata?.())
+        expect(metadata?.openGraph).toMatchObject({ images: [expect.objectContaining({ url: "/og-default.png" })] })
+        expect(metadata?.twitter).toMatchObject({ images: ["/og-default.png"] })
+    })
 })
 
 describe.each(PAGES)("$file category tables", (page) => {

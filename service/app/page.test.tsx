@@ -338,6 +338,12 @@ describe("home metadata and structured data", () => {
         })
     })
 
+    it("keeps the shared default image for og:image and twitter:image", () => {
+        const { metadata } = pageModule
+        expect(metadata.openGraph).toMatchObject({ images: [expect.objectContaining({ url: "/og-default.png" })] })
+        expect(metadata.twitter).toMatchObject({ images: ["/og-default.png"] })
+    })
+
     it("embeds WebSite JSON-LD", async () => {
         const main = await renderMain()
         const scripts = main.querySelectorAll('script[type="application/ld+json"]')

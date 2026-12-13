@@ -4,14 +4,14 @@ import { notFound } from "next/navigation"
 import { floorPeek } from "@/components/building/floor-peek"
 import { PortfolioDetail, portfolioDetailMetadata } from "@/components/portfolio"
 import { findGroup } from "@/lib/building/floors"
-import { getProjects, listProjects, projectVirtualPath, resolveProjectPage } from "@/lib/portfolio"
+import { getProjects, projectStaticParams, projectVirtualPath, resolveProjectPage } from "@/lib/portfolio"
 
 const group = findGroup("portfolios")
 
 type Props = { params: Promise<{ id: string }> }
 
 export function generateStaticParams() {
-    return listProjects(getProjects()).map((project) => ({ id: project.id }))
+    return projectStaticParams()
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

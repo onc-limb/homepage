@@ -6,10 +6,19 @@ export const SITE_DESCRIPTION =
     "ソフトウェアアーキテクトの視点で、設計から実装・運用まで担うフルスタックエンジニア onclimb のポートフォリオ。"
 export const SITE_URL = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://onc-limb.com")
 
-const OG_IMAGE = {
+/** Size of every Open Graph image (the shared default and the per-project ones). */
+export const OG_IMAGE_SIZE = { width: 1200, height: 630 } as const
+
+export interface OgImage {
+    url: string
+    width: number
+    height: number
+    alt: string
+}
+
+const OG_IMAGE: OgImage = {
     url: "/og-default.png",
-    width: 1200,
-    height: 630,
+    ...OG_IMAGE_SIZE,
     alt: "onclimb — Fullstack Engineer / Software Architect",
 }
 
@@ -28,6 +37,8 @@ interface PageMetadataInput {
     path: string
     canonical?: string
     type?: "website" | "article"
+    /** Image of og:image and twitter:image. Defaults to the shared /og-default.png */
+    image?: OgImage
 }
 
 export function createPageMetadata({
@@ -36,6 +47,7 @@ export function createPageMetadata({
     path,
     canonical = absoluteUrl(path),
     type = "website",
+    image = OG_IMAGE,
 }: PageMetadataInput): Metadata {
     const socialTitle = `${title} | ${SITE_NAME}`
 
@@ -50,13 +62,13 @@ export function createPageMetadata({
             url: canonical,
             siteName: SITE_NAME,
             locale: "ja_JP",
-            images: [OG_IMAGE],
+            images: [image],
         },
         twitter: {
             card: "summary_large_image",
             title: socialTitle,
             description,
-            images: [OG_IMAGE.url],
+            images: [image.url],
         },
     }
 }
