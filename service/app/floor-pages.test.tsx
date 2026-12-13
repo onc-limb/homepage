@@ -206,6 +206,12 @@ describe.each(PAGES)("floor page /$id", ({ id, module, file }) => {
         expect(String(metadata.alternates?.canonical)).toMatch(new RegExp(`${floor.url}$`))
     })
 
+    it("keeps the shared default image for og:image and twitter:image", async () => {
+        const metadata = await metadataOf(module)
+        expect(metadata.openGraph).toMatchObject({ images: [expect.objectContaining({ url: "/og-default.png" })] })
+        expect(metadata.twitter).toMatchObject({ images: ["/og-default.png"] })
+    })
+
     it("only hands its floor id to the shared floor page component", () => {
         // The drawing lives in one shared component; the page does not draw doors or count entries itself.
         const source = fs.readFileSync(path.resolve(__dirname, file), "utf-8")

@@ -99,6 +99,16 @@ export function projectHref(project: Pick<Project, "id">): string {
     return `${findGroup("portfolios").url}/${project.id}`
 }
 
+/** URL of the Open Graph image of a project (the opengraph-image route next to its detail page) */
+export function projectOgImagePath(project: Pick<Project, "id">): string {
+    return `${projectHref(project)}/opengraph-image`
+}
+
+/** Ids of the detail pages (and their OG images) generated at build time */
+export function projectStaticParams(): Array<{ id: string }> {
+    return listProjects(getProjects()).map((project) => ({ id: project.id }))
+}
+
 export function projectVirtualPath(project: Pick<Project, "id">): string {
     return `${toVirtualPath(findGroup("portfolios").url)}/${project.id}.md`
 }

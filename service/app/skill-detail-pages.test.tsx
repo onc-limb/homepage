@@ -611,6 +611,8 @@ describe("skill detail metadata and sources", () => {
         expect(typeof metadata.description).toBe("string")
         expect((metadata.description as string).length).toBeGreaterThan(0)
         expect(String(metadata.alternates?.canonical)).toMatch(new RegExp(`${href}$`))
+        expect(metadata.openGraph).toMatchObject({ images: [expect.objectContaining({ url: "/og-default.png" })] })
+        expect(metadata.twitter).toMatchObject({ images: ["/og-default.png"] })
     })
 
     it.each(ROUTES)("$file takes the group from FLOORS instead of writing the URL, name or command", (route) => {
