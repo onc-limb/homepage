@@ -166,6 +166,12 @@ describe("bookRowToNote frontmatter", () => {
             /8[\s\S]*2026-01-02T03:04:05\+09:00/,
         )
     })
+
+    it("keeps an updated_at the old studio wrote with toISOString()", () => {
+        const data = matter(bookRowToNote(row({ updatedAt: "2026-03-01T12:34:56.789Z" }), []).content).data
+        expect(data.updatedAt).toBe("2026-03-01T12:34:56.789Z")
+        expect(bookFrontmatterSchema.safeParse(data).success).toBe(true)
+    })
 })
 
 describe("bookRowToNote body", () => {

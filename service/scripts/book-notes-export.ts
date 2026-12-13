@@ -20,12 +20,16 @@ export type BookRow = {
     updatedAt: string
 }
 
+// datetime('now') の既定値（UTC、時差の印なし）
 const DB_DATETIME = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/
+// 旧 studio の PUT /api/books/[id] が書いた new Date().toISOString() の形（UTC）
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/
 
-/** SQLite の datetime('now') の形（UTC）を UTC の ISO 8601 に直す。形が違えば本の id を付けて例外にする */
+/** DB の日時を UTC の ISO 8601 にする。datetime('now') の形は直し、旧 studio の ISO の形はそのまま。ほかの形は本の id を付けて例外にする */
 function toUtcIso(value: string, bookId: number, column: string): string {
+    if (ISO_UTC.test(value)) return value
     const match = DB_DATETIME.exec(value)
-    if (!match) throw new Error(`book ${bookId}: ${column} is not in 'YYYY-MM-DD HH:MM:SS' form: ${value}`)
+    if (!match) throw new Error(`book ${bookId}: ${column} is neither 'YYYY-MM-DD HH:MM:SS' nor ISO 8601 UTC: ${value}`)
     return `${match[1]}T${match[2]}Z`
 }
 
@@ -120,6 +124,7 @@ export async function exportBooks(options: {
             written++
         } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
+            log(`飛ばした: ${note.fileName}`)
             skipped++
         }
     }
