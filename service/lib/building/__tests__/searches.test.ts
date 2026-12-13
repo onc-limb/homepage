@@ -69,6 +69,20 @@ const portfolio = (title: string, excerpt: string, tags: string[]): Entry => ({
     tags,
 })
 
+const profile = findGroup("profile")
+
+// an interest or a certification of the profile, in the shape profileEntries() makes
+const profilePaper = (kind: "interests" | "certs", title: string, excerpt = ""): Entry => ({
+    path: `${toVirtualPath(profile.url)}/${kind}/${String(serial++).padStart(2, "0")}-${title.replace(/\s/g, "-")}.md`,
+    floor: profile.floor,
+    group: profile.slug,
+    room: profile.slug,
+    title,
+    excerpt,
+    href: profile.url,
+    tags: [],
+})
+
 const rooftop = (title: string, file: string): Entry => ({
     path: `~/rf/${file}.url`,
     floor: "rf",
@@ -88,8 +102,8 @@ const resultOf = (results: SearchResult[], command: string): SearchResult => {
     return found!
 }
 
-const AI = "grep -rl ai ~"
-const ARCHITECTURE = "grep -rl architecture ~"
+const AI = "grep -rliE 'ai|llm|ml|mlops|openai' ~"
+const ARCHITECTURE = "grep -rliE 'architecture|アーキテクチャ|設計' ~"
 const LEVEL5 = "grep -rl 'level: 5' ~"
 const TREE = "tree -d -L 2 ~"
 
@@ -113,7 +127,7 @@ describe("runSearches()", () => {
         for (const result of results) expect(result.paths).toEqual(result.hits.map((hit) => hit.path))
     })
 
-    describe("grep -rl ai ~", () => {
+    describe("grep -rliE 'ai|llm|ml|mlops|openai' ~", () => {
         it("hits a word ai in the category and in a title, case-insensitively", () => {
             const llm = skill("ai-llm", "Claude Code", 4)
             const search = history("AIドキュメント検索")
@@ -149,9 +163,51 @@ describe("runSearches()", () => {
             const result = resultOf(runSearches([twice]), AI)
             expect(result.paths).toEqual([twice.path])
         })
+
+        it("hits any word of the set as a word: mlops, openai, llm and ml", () => {
+            const mlops = history("MLOps（推薦系）")
+            const openai = portfolio("Sample A", "a tool", ["OpenAI API", "Next.js"])
+            const llm = portfolio("Sample B", "a tool", ["LLM", "Go"])
+            const ml = skill("ml", "PyTorch", 3, "b1")
+            const result = resultOf(runSearches([mlops, openai, llm, ml]), AI)
+
+            expect(result.paths).toEqual([mlops.path, openai.path, llm.path, ml.path])
+            expect(result.summary).toBe("4 件。AI に関わる紙が見つかりました")
+        })
+
+        it("does not hit a word of the set with letters before or after it (HTML, LiteLLM, mlflowx)", () => {
+            const entries = [
+                skill("frontend", "HTML / CSS", 3),
+                skill("frontend", "Tailwind CSS", 3),
+                skill("frontend", "LiteLLM", 2),
+                skill("frontend", "mlflowx", 2),
+            ]
+            const result = resultOf(runSearches(entries), AI)
+
+            expect(result.paths).toEqual([])
+            expect(result.summary).toBe("0 件。AI に関わる紙が見つかりました")
+        })
+
+        it("lists a paper once even when several words of the set match", () => {
+            const both = portfolio("LLM chat", "an ML demo", ["OpenAI API", "AI"])
+            const result = resultOf(runSearches([both]), AI)
+
+            expect(result.paths).toEqual([both.path])
+            expect(result.summary).toBe("1 件。AI に関わる紙が見つかりました")
+        })
+
+        it("looks only at the title, the line, the tags and the category for the new words too", () => {
+            const onlyInPath: Entry = {
+                ...history("Backend 3"),
+                path: "~/2f/histories/llm/01-mlops-openai.md",
+                href: "/llm/mlops/openai",
+            }
+            const result = resultOf(runSearches([onlyInPath]), AI)
+            expect(result.paths).toEqual([])
+        })
     })
 
-    describe("grep -rl architecture ~", () => {
+    describe("grep -rliE 'architecture|アーキテクチャ|設計' ~", () => {
         it("hits architecture as a word in any case, including the architecture category", () => {
             const clean = portfolio("Clean Architecture", "a book note", [])
             const category = skill("architecture", "DDD", 3)
@@ -164,6 +220,32 @@ describe("runSearches()", () => {
         it("does not hit architecture with letters before or after it", () => {
             const micro = portfolio("microarchitectures", "notes", [])
             const result = resultOf(runSearches([micro]), ARCHITECTURE)
+            expect(result.paths).toEqual([])
+        })
+
+        it("hits the Japanese words アーキテクチャ and 設計 between Japanese characters", () => {
+            const interest = profilePaper("interests", "アーキテクチャ", "長く使える構造を考えること")
+            const work = history("Web開発（人材系）", "サービス統合に向けたアーキテクチャ提案・設計")
+            const design = history("社内ツール", "基盤の設計・実装")
+            const result = resultOf(runSearches([interest, work, design]), ARCHITECTURE)
+
+            expect(result.paths).toEqual([interest.path, work.path, design.path])
+            expect(result.summary).toBe("3 件。設計に関わる紙が見つかりました")
+        })
+
+        it("does not hit architect or an architecture inside a longer English word", () => {
+            const micro = portfolio("microarchitectures", "notes", [])
+            const cert = profilePaper("certs", "AWS Certified Solutions Architect", "2024")
+            const plural = portfolio("Architectures", "notes", [])
+            const result = resultOf(runSearches([micro, cert, plural]), ARCHITECTURE)
+
+            expect(result.paths).toEqual([])
+            expect(result.summary).toBe("0 件。設計に関わる紙が見つかりました")
+        })
+
+        it("does not hit the words of the AI search", () => {
+            const llm = portfolio("LLM chat", "an OpenAI demo", ["MLOps"])
+            const result = resultOf(runSearches([llm]), ARCHITECTURE)
             expect(result.paths).toEqual([])
         })
     })

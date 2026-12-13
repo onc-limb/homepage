@@ -54,7 +54,7 @@ const onFloor = (id: FloorId) => ENTRIES.filter((entry) => entry.floor === id)
 const LAYOUT = layoutFloor(findFloor(FLOOR), onFloor(FLOOR))
 const DATA = buildGuideFloorData(LAYOUT, onFloor(FLOOR))
 const SEARCHES = runSearches(ENTRIES)
-const AI = SEARCHES.find((result) => result.command === "grep -rl ai ~")!
+const AI = SEARCHES.find((result) => result.command === "grep -rliE 'ai|llm|ml|mlops|openai' ~")!
 const TREE = SEARCHES.find((result) => result.command === "tree -d -L 2 ~")!
 
 const otherFloorHit = AI.hits.find((hit) => hit.floor !== FLOOR && hit.room !== null)!
