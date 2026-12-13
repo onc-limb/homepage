@@ -28,7 +28,8 @@ const spec = readSpec()
 const colorTokens = parseColorTokens(spec)
 const valueTokens = parseValueTokens(spec)
 const globalsCss = readService("app/globals.css")
-const layoutTsx = readService("app/layout.tsx")
+const fontsTs = readService("app/fonts.ts")
+const ROOT_DOCUMENTS = ["app/layout.tsx", "app/global-error.tsx"].map((rel) => [rel, readService(rel)] as const)
 
 type CssBlock = { selectors: string[]; vars: Record<string, string> }
 
@@ -200,7 +201,7 @@ describe("design system tokens (--ds-*)", () => {
             ["--ds-font", "M_PLUS_1_Code", "monospace"],
             ["--ds-font-prose", "M_PLUS_1", "sans-serif"],
         ] as const)(
-            "defines %s from the next/font %s variable with a %s fallback even without the root layout",
+            "defines %s from the next/font %s variable with a %s fallback, on every root document",
             (token, fontLoader, fallback) => {
                 // Given --ds-font is declared on :root, the next/font variable it
                 // references must be defined on <html> (not only on <body>)
@@ -212,17 +213,22 @@ describe("design system tokens (--ds-*)", () => {
                 expect(m, `${token}: ${value}`).not.toBeNull()
                 const fontVar = m![1]
 
-                const call = layoutTsx.match(
+                const call = fontsTs.match(
                     new RegExp(`const\\s+(\\w+)\\s*=\\s*${fontLoader}\\(\\{([\\s\\S]*?)\\}\\)`)
                 )
-                expect(call, `${fontLoader}(...) not loaded in app/layout.tsx`).not.toBeNull()
+                expect(call, `${fontLoader}(...) not loaded in app/fonts.ts`).not.toBeNull()
                 const [, binding, options] = call!
                 expect(options).toContain(`variable: "${fontVar}"`)
                 expect(options).toMatch(/weight:\s*\[\s*"400",\s*"700"\s*\]/)
+                expect(fontsTs).toMatch(new RegExp(`export const DS_FONT_VARIABLES = [^\\n]*\\$\\{${binding}\\.variable\\}`))
 
-                const htmlTag = layoutTsx.match(/<html\b[^>]*>/)
-                expect(htmlTag).not.toBeNull()
-                expect(htmlTag![0]).toContain(`${binding}.variable`)
+                // Every document that renders <html> (the root layout and the global error
+                // boundary that replaces it) puts the shared variables on it.
+                for (const [rel, source] of ROOT_DOCUMENTS) {
+                    const htmlTag = source.match(/<html\s[^>]*>/)
+                    expect(htmlTag, rel).not.toBeNull()
+                    expect(htmlTag![0], rel).toContain("className={DS_FONT_VARIABLES}")
+                }
             }
         )
     })

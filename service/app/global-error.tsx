@@ -3,8 +3,10 @@
 import { DoorButton } from "@/components/ds/DoorButton"
 import { TEXT_LINK } from "@/components/ds/link-styles"
 import { Page } from "@/components/ds/Page"
+import { themeBootScript } from "@/components/theme"
 
 import { ERROR_TITLE, HOME_LINK_LABEL } from "./error-copy"
+import { DS_FONT_VARIABLES } from "./fonts"
 import "./globals.css"
 
 type GlobalErrorProps = {
@@ -12,10 +14,14 @@ type GlobalErrorProps = {
     reset: () => void
 }
 
-// The root layout is replaced, so this boundary provides its own document and styles.
+// The root layout is replaced, so this boundary provides its own document and styles:
+// the same font variables and theme as app/layout.tsx puts on <html>.
 export default function GlobalError({ error, reset }: GlobalErrorProps) {
     return (
-        <html lang="ja">
+        <html lang="ja" data-theme="dark" className={DS_FONT_VARIABLES} suppressHydrationWarning>
+            <head>
+                <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+            </head>
             <body className="min-h-screen bg-ds-bg">
                 <main role="alert" aria-live="assertive">
                     <Page title={ERROR_TITLE}>

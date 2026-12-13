@@ -9,21 +9,9 @@ import {
     SITE_URL,
 } from "@/lib/seo"
 import type { Metadata } from "next"
-import { M_PLUS_1, M_PLUS_1_Code } from "next/font/google"
-import "./globals.css"
 
-// Design system fonts (docs/design-system.md §3). Their variables are put on
-// the root element so --ds-font / --ds-font-prose, declared on :root, can resolve them.
-const mPlus1Code = M_PLUS_1_Code({
-    subsets: ["latin"],
-    variable: "--font-m-plus-1-code",
-    weight: ["400", "700"],
-})
-const mPlus1 = M_PLUS_1({
-    subsets: ["latin"],
-    variable: "--font-m-plus-1",
-    weight: ["400", "700"],
-})
+import { DS_FONT_VARIABLES } from "./fonts"
+import "./globals.css"
 
 const googleSiteVerification = getGoogleSiteVerification()
 
@@ -71,7 +59,7 @@ export default function RootLayout({
         <html
             lang="ja"
             data-theme="dark"
-            className={`${mPlus1Code.variable} ${mPlus1.variable}`}
+            className={DS_FONT_VARIABLES}
             suppressHydrationWarning
         >
             <head>

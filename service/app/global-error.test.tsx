@@ -6,6 +6,9 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import GlobalError from "./global-error"
 
+// next/font only runs inside the Next compiler; stand in for the shared font variables.
+vi.mock("./fonts", () => ({ DS_FONT_VARIABLES: "font-a font-b" }))
+
 // React 18 の act() 実行環境フラグ。
 // @ts-expect-error テスト実行環境専用のグローバルフラグ
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -45,6 +48,15 @@ describe("GlobalError", () => {
         expect(container.textContent).toContain("問題が発生しました")
         // digest が渡された場合は Error ID として表示される。
         expect(container.textContent).toContain("abc123")
+    })
+
+    it("<html> にルートレイアウトと同じ書体の変数とテーマを付け、テーマの起動スクリプトを持つ", () => {
+        const markup = renderToStaticMarkup(<GlobalError error={new Error("boom")} reset={vi.fn()} />)
+        const htmlTag = markup.match(/^<html\b[^>]*>/)?.[0] ?? ""
+
+        expect(htmlTag).toContain('class="font-a font-b"')
+        expect(htmlTag).toContain('data-theme="dark"')
+        expect(markup).toMatch(/<head><script>[^<]*localStorage/)
     })
 
     it("再試行ボタンのクリックで reset() が呼ばれる", () => {
