@@ -15,7 +15,8 @@ export const portfolioLinksSchema = z.strictObject({
 
 export const portfolioFrontmatterSchema = z.strictObject({
     id: z.string(),
-    updatedAt: z.string(),
+    // The list is sorted by updatedAt, so an unreadable date would silently break the order.
+    updatedAt: z.string().refine((value) => !Number.isNaN(Date.parse(value)), { message: "updatedAt must be a date-time" }),
     title: z.string(),
     description: z.string(),
     technologies: z.array(z.string()),

@@ -348,3 +348,19 @@ describe("ArchDiagram ds tokens", () => {
         expect(frame.querySelector(".border-dashed"), "dashed line sample").not.toBeNull()
     })
 })
+
+describe("ArchDiagram layout", () => {
+    it("starts every box 50 or more below the top of its cluster, under the cluster label", () => {
+        // The cluster label sits at y + 22, so a box closer than 50 to the top covers it.
+        const { svg } = diagram()
+        const num = (el: Element, name: string) => Number(el.getAttribute(name))
+        for (const cluster of clusterRects(svg)) {
+            const [cx, cy, cw, ch] = ["x", "y", "width", "height"].map((name) => num(cluster, name))
+            for (const box of boxRects(svg)) {
+                const [bx, by] = [num(box, "x"), num(box, "y")]
+                if (bx < cx || bx > cx + cw || by < cy || by > cy + ch) continue
+                expect(by - cy, `${labelOf(box)} in ${labelOf(cluster)}`).toBeGreaterThanOrEqual(50)
+            }
+        }
+    })
+})

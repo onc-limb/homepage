@@ -136,7 +136,7 @@ export function ArchDiagram() {
                     </marker>
                 </defs>
 
-                <ClusterRect x={20} y={20} w={180} h={280} label="利用者" />
+                <ClusterRect x={20} y={20} w={180} h={260} label="利用者" />
                 <Box x={30} y={100} w={160} h={60} label="利用者" sub="ブラウザ" />
 
                 <ClusterRect x={330} y={20} w={290} h={440} label="Cloudflare" />
@@ -157,7 +157,7 @@ export function ArchDiagram() {
                 <Box x={720} y={70} w={240} h={60} label="Turso" sub="libSQL · drizzle" />
                 <Box x={720} y={200} w={240} h={60} label="Slack" sub="Webhook" />
 
-                <ClusterRect x={20} y={330} w={180} h={130} label="GitHub" />
+                <ClusterRect x={20} y={300} w={180} h={160} label="GitHub" />
                 <Box x={30} y={350} w={160} h={60} label="GitHub リポジトリ" sub="main ブランチ" />
 
                 {FLOWS.map(({ from, to, d, kind }) => (

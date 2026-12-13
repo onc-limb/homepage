@@ -101,6 +101,7 @@ describe("portfolioFrontmatterSchema", () => {
         ["title", { title: 1 }],
         ["id", { id: 1 }],
         ["updatedAt", { updatedAt: new Date("2026-01-01T00:00:00Z") }],
+        ["updatedAt", { updatedAt: "not a date" }],
         ["links", { links: "x" }],
         ["links", { links: { github: 1 } }],
         ["category", { category: 1 }],
