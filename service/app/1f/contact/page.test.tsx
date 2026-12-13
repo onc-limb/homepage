@@ -138,7 +138,7 @@ describe("contact page /1f/contact body", () => {
 
     it("adds no decoration: no icons, inline styles, rounded corners, shadows or translucency", async () => {
         const main = withoutPeekBands(await renderContact())
-        expect(main.querySelector("svg"), "no icons").toBeNull()
+        expect(main.querySelector('svg:not([data-part="planks"])'), "no icons").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()
         const banned = elementsOf(main)
             .flatMap((el) => Array.from(el.classList))

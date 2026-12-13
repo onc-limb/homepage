@@ -67,6 +67,16 @@ describe("tailwind ds namespace", () => {
         expect(rules.get(`.${cls}`), `.${cls}`).toMatchObject({ [prop]: value })
     })
 
+    // The plank joints are drawn in SVG (Planks), so their color is a fill backed by the joint token.
+    it.each(["wood", "stone", "deck"] as const)(
+        "generates fill-ds-map-%s-joint as the fill of the joint token",
+        async (material) => {
+            const cls = `fill-ds-map-${material}-joint`
+            const rules = await generate([cls])
+            expect(rules.get(`.${cls}`), `.${cls}`).toMatchObject({ fill: `var(--ds-map-${material}-joint)` })
+        }
+    )
+
     it.each([1, 2, 3, 4, 5])(
         "exposes spacing key ds-%i for padding, gap and width",
         async (n) => {

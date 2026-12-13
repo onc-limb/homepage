@@ -134,6 +134,9 @@ export const FLOORS: Floor[] = [
     },
 ]
 
+/** The floor with the entrance: where the info center starts. */
+export const ENTRANCE_FLOOR: FloorId = "1f"
+
 export function findFloor(id: FloorId): Floor {
     const found = FLOORS.find((floor) => floor.id === id)
     if (!found) throw new Error(`Unknown floor: ${id}`)

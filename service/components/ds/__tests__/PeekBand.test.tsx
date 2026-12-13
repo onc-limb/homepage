@@ -259,7 +259,7 @@ describe("PeekBand decoration", () => {
     it("adds no icons, rounded corners, shadows or translucency around the map", () => {
         const root = groupBand("skills").cloneNode(true) as HTMLElement
         root.querySelectorAll("[data-floor][data-material]").forEach((map) => map.remove())
-        expect(root.querySelector("svg"), "no icons").toBeNull()
+        expect(root.querySelector('svg:not([data-part="planks"])'), "no icons").toBeNull()
         expect(root.querySelector("img"), "no images").toBeNull()
         const banned = [root, ...Array.from(root.querySelectorAll("*"))]
             .flatMap((el) => Array.from(el.classList))

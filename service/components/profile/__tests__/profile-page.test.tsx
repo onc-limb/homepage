@@ -205,7 +205,7 @@ describe("profile page /1f/profile removed parts", () => {
     it("drops the identity card, the breadcrumb, the icons and the link to the skills", async () => {
         const main = withoutPeekBands(await renderProfile())
         expect(main.querySelector("img"), "no avatar image").toBeNull()
-        expect(main.querySelector("svg"), "no icons").toBeNull()
+        expect(main.querySelector('svg:not([data-part="planks"])'), "no icons").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()
         expect(main.textContent).not.toContain("onclimb/profile")
         expect(main.textContent).not.toContain("使ってきた技術スタックを見る")

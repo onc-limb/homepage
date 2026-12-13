@@ -482,4 +482,77 @@ describe("GuidePc (interactive)", () => {
         expect(onPick).toHaveBeenCalledTimes(1)
         expect(onPick).toHaveBeenCalledWith(search.paths[1])
     })
+
+    // PR #383 レビュー 11: 階のページの、別の階の結果はその階のページへのリンク（a 要素・href）にする。
+    // どの結果をリンクにするかは pathHref が決める（href を返したパスだけがリンク）。
+    describe("result paths with pathHref", () => {
+        const search = SEARCHES[1]
+        const [linked, picked] = search.paths
+        const LINKED_HREF = secondFloor.url
+        const pathHref = (path: string) => (path === linked ? LINKED_HREF : undefined)
+        const preventNavigation = (e: Event) => e.preventDefault()
+
+        beforeEach(() => container.addEventListener("click", preventNavigation))
+        afterEach(() => container.removeEventListener("click", preventNavigation))
+
+        it("shows a path with an href as an underlined text link, and the others as buttons", async () => {
+            await act(async () => root.render(<GuidePc {...props({ pathHref, activeSearch: search.command })} />))
+
+            const link = mustText(container, linked)
+            expect(link.tagName).toBe("A")
+            expect(link.getAttribute("href")).toBe(LINKED_HREF)
+            expect(link.classList.contains("underline"), "underlined").toBe(true)
+            expect(link.classList.contains("text-ds-link"), "link colour").toBe(true)
+            expect(doorOf(link), "not a door").toBeNull()
+            expect(link.querySelector("button"), "no button inside").toBeNull()
+
+            const button = mustText(container, picked)
+            expect(button.tagName).toBe("BUTTON")
+            expect(button.closest("a"), "not a link").toBeNull()
+        })
+
+        it("calls onPick only for the paths that are buttons", async () => {
+            const onPick = vi.fn()
+            await act(async () => root.render(<GuidePc {...props({ onPick, pathHref, activeSearch: search.command })} />))
+
+            await click(mustText(container, linked))
+            expect(onPick, "a link does not pick").not.toHaveBeenCalled()
+
+            await click(mustText(container, picked))
+            expect(onPick).toHaveBeenCalledTimes(1)
+            expect(onPick).toHaveBeenCalledWith(picked)
+        })
+
+        it("gives the link and the button the same text style", async () => {
+            await act(async () => root.render(<GuidePc {...props({ pathHref, activeSearch: search.command })} />))
+            const classes = (el: Element) => Array.from(el.classList).sort()
+            expect(classes(mustText(container, linked))).toEqual(classes(mustText(container, picked)))
+        })
+    })
+
+    // PR #383 レビュー 18: tree の行（~/2f/histories  ~/2f/skills のように空白 2 つ）を、空白を詰めずに見せる。
+    describe("whitespace in result lines", () => {
+        const line = `${toVirtualPath(findGroup("histories").url)}  ${toVirtualPath(findGroup("skills").url)}`
+        const TREE_SEARCH: GuidePcProps["searches"][number] = {
+            label: "建物の構成を見る",
+            command: "tree -d -L 2 ~",
+            summary: "5 つの階があります。",
+            paths: [line],
+        }
+
+        it.each([
+            ["a button", undefined],
+            ["a link", () => secondFloor.url],
+        ] as const)("keeps the run of spaces in a line shown as %s", async (_, pathHref) => {
+            await act(async () =>
+                root.render(
+                    <GuidePc {...props({ searches: [TREE_SEARCH], activeSearch: TREE_SEARCH.command, pathHref })} />
+                )
+            )
+            const el = mustText(container, line)
+            expect(el.tagName).toBe(pathHref === undefined ? "BUTTON" : "A")
+            expect(el.textContent, "both spaces are in the text").toContain("  ")
+            expect(el.classList.contains("whitespace-pre-wrap"), "white space is kept and still wraps").toBe(true)
+        })
+    })
 })

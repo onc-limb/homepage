@@ -161,7 +161,8 @@ describe("DoorButton", () => {
             expect(f.classList.contains("border-ds-map-wood-wall"), "wood-wall frame").toBe(true)
             expect(f.classList.contains("outline-ds-fg"), "outer line").toBe(true)
 
-            expect(withClass(el, "border-ds-map-wood-joint").length, "plank joints").toBeGreaterThan(1)
+            expect(el.querySelectorAll("svg"), "planks drawn as one svg").toHaveLength(1)
+            expect(withClass(el, "fill-ds-map-wood-joint"), "wood plank joints").toHaveLength(1)
             const handles = withClass(el, "bg-ds-accent")
             expect(handles, "handle").toHaveLength(1)
             expect(handles[0].getAttribute("aria-hidden")).toBe("true")
@@ -187,7 +188,8 @@ describe("DoorButton", () => {
             expect(f.classList.contains("bg-ds-map-wood"), "bg-ds-map-wood").toBe(true)
             expect(f.classList.contains("border-ds-map-wood-wall"), "wood-wall frame").toBe(true)
             expect(f.classList.contains("outline-ds-fg"), "outer line").toBe(true)
-            expect(withClass(el, "border-ds-map-wood-joint").length, "plank joints").toBeGreaterThan(1)
+            expect(el.querySelectorAll("svg"), "planks drawn as one svg").toHaveLength(1)
+            expect(withClass(el, "fill-ds-map-wood-joint"), "wood plank joints").toHaveLength(1)
 
             const name = elementWithText(el, "Portfolio")
             const count = elementWithText(el, "12 件")

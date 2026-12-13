@@ -7,10 +7,12 @@ import { FloorMap } from "@/components/ds/FloorMap"
 import { GuidePc } from "@/components/ds/GuidePc"
 import { FLOOR_MOVE_TRANSITION } from "@/components/ds/motion-styles"
 import { MAP_AND_GUIDE_COLUMNS } from "@/components/ds/screen-styles"
-import { FLOORS, type FloorId } from "@/lib/building/floors"
+import { ENTRANCE_FLOOR, FLOORS, type FloorId } from "@/lib/building/floors"
 import { composeGuide, toggleSearch, type GuideFloorData, type GuideFocus, type GuideSelection } from "@/lib/building/guide"
 import type { FloorLayout } from "@/lib/building/layout"
 import { litRoomsOn, searchCounts, type SearchResult } from "@/lib/building/searches"
+
+import { guidePcProps } from "./guide-pc-props"
 
 type InfoCenterProps = {
     layouts: Record<FloorId, FloorLayout>
@@ -28,7 +30,7 @@ type InfoCenterProps = {
 }
 
 const FLOOR_FOCUS: GuideFocus = { kind: "floor" }
-export const INITIAL_SELECTION: GuideSelection = { floor: "1f", focus: FLOOR_FOCUS }
+export const INITIAL_SELECTION: GuideSelection = { floor: ENTRANCE_FLOOR, focus: FLOOR_FOCUS }
 
 // Stacking values from the info mock (Maze.dc.html): the gap between floors (300) over the
 // height of one floor (440) and the opacity of the floors that are not selected.
@@ -40,11 +42,12 @@ const BACK_Z = 1
 type FloorStackProps = {
     layouts: Record<FloorId, FloorLayout>
     selection: GuideSelection
+    stairsSelected: boolean
     lit: readonly string[]
     onSelectRoom: (room: string) => void
 }
 
-function FloorStack({ layouts, selection, lit, onSelectRoom }: FloorStackProps) {
+function FloorStack({ layouts, selection, stairsSelected, lit, onSelectRoom }: FloorStackProps) {
     const selectedIndex = FLOORS.findIndex((floor) => floor.id === selection.floor)
     const selectedRoom = selection.focus.kind === "room" ? selection.focus.id : null
     return (
@@ -69,6 +72,7 @@ function FloorStack({ layouts, selection, lit, onSelectRoom }: FloorStackProps) 
                                 <FloorMap
                                     layout={layouts[floor.id]}
                                     selected={selectedRoom}
+                                    stairsSelected={stairsSelected}
                                     lit={lit}
                                     onSelect={onSelectRoom}
                                 />
@@ -127,28 +131,21 @@ export function InfoCenter({
                 <FloorStack
                     layouts={layouts}
                     selection={selection}
+                    stairsSelected={selection.focus.kind === "stairs"}
                     lit={activeSearch ? litRoomsOn(activeSearch, selection.floor) : []}
                     onSelectRoom={selectRoom}
                 />
             </div>
             <GuidePc
-                text={view.text}
-                papers={view.papers}
-                destinations={view.destinations}
-                rooms={{ scope: view.rooms.scope, items: view.rooms.items.map(({ id, name }) => ({ id, name })) }}
-                searches={searches}
-                activeSearch={activeCommand}
-                onSearch={toggle}
-                onSelect={(id) => {
-                    const item = view.rooms.items.find((candidate) => candidate.id === id)
-                    if (item?.target.kind === "focus") select({ floor: selection.floor, focus: item.target.focus })
-                    if (item?.target.kind === "floor") selectFloor(item.target.floor)
-                }}
-                onPick={(path) => {
-                    const hit = activeSearch?.hits.find((candidate) => candidate.path === path)
-                    if (!hit) return
-                    select({ floor: hit.floor, focus: hit.room === null ? FLOOR_FOCUS : { kind: "room", id: hit.room } })
-                }}
+                {...guidePcProps({
+                    place: "info",
+                    floor: selection.floor,
+                    view,
+                    searches,
+                    activeSearch,
+                    onSearch: toggle,
+                    onSelect: select,
+                })}
             />
         </div>
     )
