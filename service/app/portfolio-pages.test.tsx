@@ -225,7 +225,7 @@ describe("portfolio list page", () => {
 
     it("adds no decoration: no icons, images, inline styles, rounded corners, shadows or translucency", async () => {
         const main = withoutPeekBands(await renderListMain())
-        expect(main.querySelector("svg"), "no icons").toBeNull()
+        expect(main.querySelector('svg:not([data-part="planks"])'), "no icons").toBeNull()
         expect(main.querySelector("img"), "no images").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()
         const banned = elementsOf(main)
@@ -386,7 +386,7 @@ describe("portfolio detail architecture diagram", () => {
         for (const id of LIST_ORDER) {
             const main = await renderDetailMain(id)
             const svgs = main.querySelectorAll('svg[role="img"]')
-            expect(main.querySelectorAll("svg"), id).toHaveLength(id === "portfolio-site" ? 1 : 0)
+            expect(main.querySelectorAll('svg:not([data-part="planks"])'), id).toHaveLength(id === "portfolio-site" ? 1 : 0)
             if (id !== "portfolio-site") continue
             const elements = elementsOf(main)
             const prose = proseOf(main)

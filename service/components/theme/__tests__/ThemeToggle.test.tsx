@@ -74,7 +74,7 @@ describe("ThemeToggle label", () => {
         )
         expect(doorClasses.filter((c) => c === "border-ds-door"), "small door frame").toHaveLength(1)
         expect(doorClasses, "not the large door").not.toContain("border-ds-door-lg")
-        expect(button().querySelector("svg"), "no icons").toBeNull()
+        expect(button().querySelector('svg:not([data-part="planks"])'), "no icons").toBeNull()
         expect(button().hasAttribute("aria-label")).toBe(false)
         expect(wideLabel()).toBe(wide)
         expect(narrowLabel()).toBe(narrow)

@@ -140,7 +140,7 @@ describe("contact form look", () => {
         const banned = allClasses(container).filter((c) => BANNED_CLASS.test(c))
         expect(banned).toEqual([])
         expect(container.querySelector("[style]"), "no inline styles").toBeNull()
-        expect(container.querySelector("svg"), "no icons").toBeNull()
+        expect(container.querySelector('svg:not([data-part="planks"])'), "no icons").toBeNull()
     })
 
     it("shows the form-level error and every field error in the error state", async () => {

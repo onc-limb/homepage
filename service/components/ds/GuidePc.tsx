@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useRef } from "react"
 
 import type { GuideDestination } from "@/lib/building/guide"
@@ -53,6 +54,8 @@ export type GuidePcProps = {
     onSearch?: (command: string) => void
     onSelect?: (roomId: string) => void
     onPick?: (path: string) => void
+    /** The page a result path leads to, when the path is a link (it does not pick); a path it gives none for is a button. */
+    pathHref?: (path: string) => string | undefined
 }
 
 const PAPER_PREVIEW_COUNT = 5
@@ -61,6 +64,9 @@ const ROOMS_HEADING = {
     floor: "この階の部屋",
     room: "つながっている部屋",
 } as const
+
+// A result line keeps its runs of spaces (the tree lines have two) and still wraps.
+const RESULT_PATH = `block w-full whitespace-pre-wrap text-left text-ds-sm ${TEXT_LINK} [overflow-wrap:anywhere]`
 
 const MUTED_LABEL = `${MUTED_PROSE} font-normal`
 const SECTION_LABEL = `mt-ds-3 ${MUTED_LABEL}`
@@ -98,6 +104,7 @@ export function GuidePc({
     onSearch,
     onSelect,
     onPick,
+    pathHref,
 }: GuidePcProps) {
     validateGuidePcInput(searches, rooms)
 
@@ -213,16 +220,18 @@ export function GuidePc({
                         {activeSearch.summary}
                     </p>
                     <div className={STACK_LIST}>
-                        {activeSearch.paths.map((path) => (
-                            <button
-                                key={path}
-                                type="button"
-                                className={`block w-full text-left text-ds-sm ${TEXT_LINK} [overflow-wrap:anywhere]`}
-                                onClick={() => onPick?.(path)}
-                            >
-                                {path}
-                            </button>
-                        ))}
+                        {activeSearch.paths.map((path) => {
+                            const href = pathHref?.(path)
+                            return href === undefined ? (
+                                <button key={path} type="button" className={RESULT_PATH} onClick={() => onPick?.(path)}>
+                                    {path}
+                                </button>
+                            ) : (
+                                <Link key={path} href={href} className={RESULT_PATH}>
+                                    {path}
+                                </Link>
+                            )
+                        })}
                     </div>
                 </div>
             ) : null}

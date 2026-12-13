@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, it, expect } from "vitest"
 import {
+    ENTRANCE_FLOOR,
     FLOORS,
     findFloor,
     findGroup,
@@ -145,6 +146,14 @@ describe("FLOORS", () => {
         for (const { floor, group } of allGroups()) {
             expect(group.url).toBe(`/${floor}/${group.slug}`)
         }
+    })
+})
+
+describe("ENTRANCE_FLOOR", () => {
+    // PR #383 レビュー 16: 最初の階（入口のある階）は 1 か所で決め、components に "1f" を直書きしない
+    it("is 1F, the floor with the entrance, and one of FLOORS", () => {
+        expect(ENTRANCE_FLOOR).toBe("1f")
+        expect(findFloor(ENTRANCE_FLOOR).description).toContain("入口のある階")
     })
 })
 

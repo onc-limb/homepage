@@ -172,7 +172,7 @@ describe("/design page", () => {
         })
 
         it("does not render icons or inline hard-coded values", () => {
-            expect(root.querySelector("svg")).toBeNull()
+            expect(root.querySelector('svg:not([data-part="planks"])')).toBeNull()
             for (const el of Array.from(root.querySelectorAll<HTMLElement>("[style]"))) {
                 const style = el.getAttribute("style") ?? ""
                 // No element, LodgeExterior included, may hard-code a colour inline.

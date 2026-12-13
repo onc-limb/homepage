@@ -19,8 +19,6 @@ type LodgeExteriorProps = {
 
 // atan(0.5): the lean that makes the two faces read as one box seen from above.
 const WALL_SKEW_DEG = 26.565
-// 32 joints at ds-space-4 (24px) cover the terrace even at the wide size.
-const TERRACE_PLANK_COUNT = 32
 
 // The frame is as wide as the viewport up to its named max width; the inside follows it in percentages.
 const MAX_WIDTH: Record<LodgeSize, string> = { wide: "max-w-ds-lodge", narrow: "max-w-ds-lodge-narrow" }
@@ -128,7 +126,7 @@ function Drawing({
                 className={`absolute box-border bg-ds-map-deck ${MAP_EDGE}`}
                 style={{ ...boxStyle(g.terrace), transform: TOP_DOWN_TRANSFORM }}
             >
-                <Planks material="deck" count={TERRACE_PLANK_COUNT} />
+                <Planks material="deck" />
             </span>
             {WALLS.map((floor, row) =>
                 (["light", "shade"] as const).map((face) => (

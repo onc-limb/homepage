@@ -146,7 +146,7 @@ describe("histories page /2f/histories list", () => {
 
     it("adds no decoration: no icons, inline styles, rounded corners, shadows or translucency", async () => {
         const main = withoutPeekBands(await renderHistories())
-        expect(main.querySelector("svg"), "no icons").toBeNull()
+        expect(main.querySelector('svg:not([data-part="planks"])'), "no icons").toBeNull()
         expect(main.querySelector("img"), "no images").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()
         const banned = elementsOf(main)
