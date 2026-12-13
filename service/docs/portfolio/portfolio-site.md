@@ -3,19 +3,20 @@ id: portfolio-site
 updatedAt: "2025-12-26T20:10:09+09:00"
 title: ポートフォリオサイト
 description: Next.js と Tailwind CSS で構築した個人ポートフォリオサイト
-longDescription: フルスタックエンジニアとしての技術力をアピールするためのポートフォリオサイト。毎日の技術ニュースをAIで要約する機能も搭載。
+longDescription: フルスタックエンジニアとしての技術力をアピールするためのポートフォリオサイト。Next.js を OpenNext で Cloudflare Workers に載せ、問い合わせの保存には Turso（libSQL）を使っている。
 technologies:
     - Next.js
+    - React
     - TypeScript
     - Tailwind CSS
-    - Cloudflare Pages
-    - OpenAI API
+    - Cloudflare Workers
+    - Turso
 role: 設計・開発・運用
 period: 2024年〜
 highlights:
-    - App Router を使った SSG/ISR の実装
-    - Cloudflare Pages へのデプロイ
-    - 技術ニュースのAI要約機能
+    - App Router を使った静的生成（generateStaticParams）の実装
+    - OpenNext による Cloudflare Workers へのデプロイ
+    - 問い合わせの Slack・メール通知
 category: personal
 links:
     github: https://github.com/onc-limb/homepage
@@ -23,7 +24,9 @@ links:
 
 ## 概要
 
-フリーランスエンジニアとしてのスキルや実績をアピールするためのポートフォリオサイト。単なる静的サイトではなく、毎日の技術ニュースを自動収集・AI要約する機能を持つ。
+フリーランスエンジニアとしてのスキルや実績をアピールするためのポートフォリオサイト。プロフィール・スキル・ポートフォリオはリポジトリの Markdown から描き、問い合わせフォームの内容は Turso に保存して Slack とメールで知らせる。
+
+以前は、毎日の技術ニュースを AI で要約する機能と、認証付きの管理画面（NextAuth）があったが、いまは撤去している。ブログは Zenn へ移した。
 
 ## 背景・課題
 
@@ -31,70 +34,57 @@ links:
 
 ## アーキテクチャ
 
-Next.js の App Router を採用し、SSG（静的サイト生成）をベースとした高速なサイトを実現。Cloudflare Pages でホスティングし、エッジでの配信により低レイテンシを実現。
+Next.js の App Router を採用し、OpenNext で Cloudflare Workers に載せている。main へのマージで Cloudflare の Workers Builds がデプロイする。
 
 ### コンポーネント
 
 #### Frontend
 
-Next.js App Router によるReactアプリケーション
+Next.js App Router による React アプリケーション
 
-- Next.js 15
-- React 18
+- Next.js 16
+- React 19
 - TypeScript
 - Tailwind CSS
 
 #### Hosting
 
-Cloudflare Pages によるエッジ配信
+OpenNext による Cloudflare Workers での配信
 
-- Cloudflare Pages
 - Cloudflare Workers
+- Workers Builds
 
-#### News Aggregation
+#### Data / Notification
 
-技術ニュースの自動収集とAI要約
+問い合わせの保存と通知
 
-- Node.js
-- OpenAI API
-- GitHub Actions
+- Turso（libSQL）と drizzle（問い合わせの保存と、Zenn へ移したブログ記事の転送先）
+- Slack の Webhook
+- Cloudflare のメール送信（send_email のバインディング）
 
 ## 技術的な工夫
 
 ### App Router による最適化
 
-Next.js 15 の App Router を採用し、Server Components を活用してバンドルサイズを最小化。必要な部分のみ Client Components として実装。
+Next.js の App Router を採用し、Server Components を活用してバンドルサイズを最小化。必要な部分のみ Client Components として実装。
 
-### Cloudflare Pages でのデプロイ
+### OpenNext での Cloudflare Workers へのデプロイ
 
-Vercel ではなく Cloudflare Pages を選択し、エッジでの配信とコスト最適化を実現。open-next を使用した互換性の確保。
-
-### 技術ニュースの自動収集
-
-GitHub Actions で毎日定時に RSS フィードから技術ニュースを収集し、OpenAI API で要約を生成。Markdown ファイルとしてリポジトリにコミット。
+Next.js を OpenNext で Cloudflare Workers 向けにビルドし、wrangler.jsonc で設定。
 
 ## 課題と解決策
 
-### Cloudflare Pages での Next.js App Router の互換性
+### Cloudflare Workers での Next.js App Router の動作
 
-**課題**: Next.js App Router と Cloudflare Pages の互換性問題
+**課題**: Next.js App Router を Cloudflare で動かすこと
 
-**解決策**: open-next パッケージを使用し、Cloudflare Workers 向けにビルドを最適化。wrangler.jsonc での適切な設定。
-
-### AI要約の品質とコスト
-
-**課題**: AI要約の品質維持とAPIコストのバランス
-
-**解決策**: プロンプトエンジニアリングによる要約品質の向上と、適切なトークン制限によるコスト管理。
+**解決策**: OpenNext（@opennextjs/cloudflare）を使い、Cloudflare Workers 向けにビルド。wrangler.jsonc での適切な設定。
 
 ## 成果・学び
 
 - ミニマルなデザインで読みやすいポートフォリオサイトを構築
-- 毎日の技術ニュース収集により、継続的な学習習慣を確立
-- Cloudflare Pages により高速かつ低コストなホスティングを実現
+- Cloudflare Workers での配信と、main へのマージによる自動デプロイ
 
 ## 今後の展望
 
-- お問い合わせフォームの追加
-- ダークモード/ライトモードの切り替え
 - より詳細なプロジェクト紹介ページの充実

@@ -1,8 +1,12 @@
 /**
- * ASSUMPTION: 計画レポートの MISSING_FEATURES.md 通り、
- * arch SVG の構造データは現状 schema に無いため `portfolio-site` 専用の
- * SVG をハードコードした。他プロジェクトには表示されない。
- * docs/design/portfolio/onc-limb.html:439-524 を再構成。
+ * portfolio-site 専用の構成図。構造データは schema に無いため、このサイトの
+ * 今の構成だけをここに書く。他のプロジェクトには表示されない。
+ * 描くのは、リポジトリから確かめられるものだけ（根拠）:
+ *  - Next.js 16 / React 19 を OpenNext で Cloudflare Workers に載せる: service/wrangler.jsonc・open-next.config.ts・package.json
+ *  - main へのマージで Workers Builds がデプロイする: README.md
+ *  - DB は libSQL（本番は Turso）を drizzle で扱う: service/lib/db/
+ *  - 問い合わせの通知は Slack の Webhook とメール送信（send_email のバインディング）: service/lib/notify/
+ * 色は線を含めて 3:1 以上（docs/design-system.md「構成図の線」）。
  */
 import { BOXED_SURFACE } from "@/components/ds/surface-styles"
 
@@ -10,8 +14,100 @@ const SVG_TEXT = "font-ds text-ds-sm"
 
 // Drawn at its own size so the text stays readable (14px) and the lines 1px;
 // on a narrow screen the box scrolls sideways, like a table.
-const WIDTH = 900
+const WIDTH = 1000
 const HEIGHT = 480
+
+const DESC_ID = "arch-diagram-desc"
+
+type BoxName =
+    | "利用者"
+    | "Cloudflare Workers"
+    | "メール送信"
+    | "Workers Builds"
+    | "Turso"
+    | "Slack"
+    | "GitHub リポジトリ"
+
+interface Flow {
+    from: BoxName
+    to: BoxName
+    label: string
+    /** SVG path. */
+    d: string
+    /** Position of the label. */
+    labelAt: { x: number; y: number }
+    /** Request flows are dashed accent lines, deploy flows solid fg-muted lines. */
+    kind: "request" | "deploy"
+}
+
+const FLOWS: Flow[] = [
+    {
+        from: "利用者",
+        to: "Cloudflare Workers",
+        label: "HTTPS",
+        d: "M 190 130 C 270 130, 280 110, 350 110",
+        labelAt: { x: 225, y: 105 },
+        kind: "request",
+    },
+    {
+        from: "Cloudflare Workers",
+        to: "Turso",
+        label: "保存・参照",
+        d: "M 600 100 L 720 100",
+        labelAt: { x: 630, y: 90 },
+        kind: "request",
+    },
+    {
+        from: "Cloudflare Workers",
+        to: "Slack",
+        label: "問い合わせの通知",
+        d: "M 600 135 C 660 135, 660 230, 720 230",
+        labelAt: { x: 724, y: 190 },
+        kind: "request",
+    },
+    {
+        from: "Cloudflare Workers",
+        to: "メール送信",
+        label: "問い合わせの通知",
+        d: "M 390 150 L 390 190",
+        labelAt: { x: 400, y: 175 },
+        kind: "request",
+    },
+    {
+        from: "GitHub リポジトリ",
+        to: "Workers Builds",
+        label: "main へのマージ",
+        d: "M 190 380 L 350 380",
+        labelAt: { x: 215, y: 372 },
+        kind: "deploy",
+    },
+    {
+        from: "Workers Builds",
+        to: "Cloudflare Workers",
+        label: "デプロイ",
+        d: "M 570 350 L 570 150",
+        labelAt: { x: 500, y: 300 },
+        kind: "deploy",
+    },
+]
+
+/** One sentence per box for the description, in the order they are drawn. */
+const BOX_NOTES: [BoxName, string][] = [
+    ["利用者", "ブラウザでサイトを開く人"],
+    ["Cloudflare Workers", "Next.js 16（App Router）と React 19 を OpenNext で載せた、サイト本体"],
+    ["メール送信", "send_email のバインディング。問い合わせをメールで知らせる"],
+    ["Workers Builds", "main へのマージでビルドとデプロイをする"],
+    ["Turso", "libSQL のデータベース。問い合わせの保存と、ブログ記事の転送先に使う"],
+    ["Slack", "Webhook で問い合わせを知らせる"],
+    ["GitHub リポジトリ", "ソースコード。main ブランチ"],
+]
+
+const DESCRIPTION = [
+    "このサイトの構成図。箱は次の 7 つ。",
+    ...BOX_NOTES.map(([name, note]) => `${name}：${note}。`),
+    "流れは次の 6 本。",
+    ...FLOWS.map(({ from, to, label }) => `${from} → ${to}（${label}）。`),
+].join("")
 
 export function ArchDiagram() {
     return (
@@ -22,8 +118,10 @@ export function ArchDiagram() {
                 height={HEIGHT}
                 className="block max-w-none"
                 role="img"
-                aria-label="onc-limb.com architecture diagram"
+                aria-label="このサイト（onc-limb.com）の構成図"
+                aria-describedby={DESC_ID}
             >
+                <desc id={DESC_ID}>{DESCRIPTION}</desc>
                 <defs>
                     <marker
                         id="arr"
@@ -38,138 +136,53 @@ export function ArchDiagram() {
                     </marker>
                 </defs>
 
-                <ClusterRect x={20} y={20} w={160} h={440} label="USER" />
-                <Box x={50} y={200} w={100} h={60} label="User" sub="browser" />
+                <ClusterRect x={20} y={20} w={180} h={280} label="利用者" />
+                <Box x={30} y={100} w={160} h={60} label="利用者" sub="ブラウザ" />
 
-                <ClusterRect x={220} y={20} w={320} h={440} label="CLOUDFLARE EDGE" />
+                <ClusterRect x={330} y={20} w={290} h={440} label="Cloudflare" />
                 <Box
-                    x={260}
-                    y={80}
-                    w={240}
+                    x={350}
+                    y={70}
+                    w={250}
                     h={80}
                     label="Cloudflare Workers"
-                    sub="OpenNext / Next.js 15 App Router"
-                    sub2="RSC · Server Actions · NextAuth"
+                    sub="OpenNext · Next.js 16 (App Router)"
+                    sub2="React 19"
                     accent
                 />
-                <Box x={260} y={200} w={110} h={60} label="R2" sub="images / md" />
-                <Box x={390} y={200} w={110} h={60} label="KV Cache" sub="ISR cache" />
-                <Box
-                    x={260}
-                    y={320}
-                    w={240}
-                    h={80}
-                    label="Cloudflare D1"
-                    sub="SQLite · Drizzle ORM"
-                    sub2="books · notes · views"
-                    accent
-                />
+                <Box x={350} y={190} w={180} h={60} label="メール送信" sub="send_email" />
+                <Box x={350} y={350} w={250} h={60} label="Workers Builds" sub="ビルドとデプロイ" />
 
-                <ClusterRect x={580} y={20} w={300} h={240} label="EXTERNAL" />
-                <Box
-                    x={620}
-                    y={80}
-                    w={220}
-                    h={60}
-                    label="OpenAI / Anthropic"
-                    sub="news summary"
-                />
-                <Box
-                    x={620}
-                    y={170}
-                    w={220}
-                    h={60}
-                    label="RSS / GitHub Trending"
-                    sub="scheduled fetch"
-                />
+                <ClusterRect x={700} y={20} w={280} h={280} label="外部のサービス" />
+                <Box x={720} y={70} w={240} h={60} label="Turso" sub="libSQL · drizzle" />
+                <Box x={720} y={200} w={240} h={60} label="Slack" sub="Webhook" />
 
-                <ClusterRect x={580} y={280} w={300} h={180} label="CI / CD" />
-                <Box
-                    x={620}
-                    y={330}
-                    w={220}
-                    h={60}
-                    label="GitHub Actions"
-                    sub="Wrangler deploy"
-                />
-                <Box x={620} y={400} w={220} h={40} label="GitHub Repo (main)" />
+                <ClusterRect x={20} y={330} w={180} h={130} label="GitHub" />
+                <Box x={30} y={350} w={160} h={60} label="GitHub リポジトリ" sub="main ブランチ" />
 
-                <path
-                    d="M 150 220 C 200 220, 220 120, 260 120"
-                    className="stroke-ds-accent"
-                    strokeWidth={1}
-                    fill="none"
-                    markerEnd="url(#arr)"
-                    strokeDasharray="5 5"
-                />
-                <ArrowLabel x={170} y={155}>HTTPS</ArrowLabel>
-
-                <path
-                    d="M 320 160 L 315 200"
-                    className="stroke-ds-accent"
-                    strokeWidth={1}
-                    fill="none"
-                    markerEnd="url(#arr)"
-                />
-                <path
-                    d="M 440 160 L 445 200"
-                    className="stroke-ds-accent"
-                    strokeWidth={1}
-                    fill="none"
-                    markerEnd="url(#arr)"
-                />
-
-                <path
-                    d="M 380 260 L 380 320"
-                    className="stroke-ds-accent"
-                    strokeWidth={1}
-                    fill="none"
-                    markerEnd="url(#arr)"
-                    strokeDasharray="4 3"
-                />
-                <ArrowLabel x={390} y={295}>SQL</ArrowLabel>
-
-                <path
-                    d="M 500 110 L 620 110"
-                    className="stroke-ds-accent"
-                    strokeWidth={1}
-                    fill="none"
-                    markerEnd="url(#arr)"
-                />
-                <ArrowLabel x={525} y={100}>fetch</ArrowLabel>
-
-                <path
-                    d="M 620 200 L 500 140"
-                    className="stroke-ds-fg-muted"
-                    strokeWidth={1}
-                    fill="none"
-                    markerEnd="url(#arr)"
-                />
-                <ArrowLabel x={525} y={170}>cron</ArrowLabel>
-
-                <path
-                    d="M 620 360 C 540 360, 540 130, 500 130"
-                    className="stroke-ds-fg-muted"
-                    strokeWidth={1}
-                    fill="none"
-                    markerEnd="url(#arr)"
-                />
-                <ArrowLabel x={540} y={252}>deploy</ArrowLabel>
-
-                <path
-                    d="M 730 400 L 730 390"
-                    className="stroke-ds-fg-muted"
-                    strokeWidth={1}
-                    fill="none"
-                    markerEnd="url(#arr)"
-                />
+                {FLOWS.map(({ from, to, d, kind }) => (
+                    <path
+                        key={`${from}-${to}`}
+                        d={d}
+                        className={kind === "request" ? "stroke-ds-accent" : "stroke-ds-fg-muted"}
+                        strokeWidth={1}
+                        fill="none"
+                        markerEnd="url(#arr)"
+                        strokeDasharray={kind === "request" ? "5 5" : undefined}
+                    />
+                ))}
+                {FLOWS.map(({ from, to, label, labelAt }) => (
+                    <ArrowLabel key={`${from}-${to}`} x={labelAt.x} y={labelAt.y}>
+                        {label}
+                    </ArrowLabel>
+                ))}
             </svg>
 
             <div className="mt-ds-3 flex flex-wrap gap-ds-3 font-ds text-ds-sm text-ds-fg-muted">
-                <Legend swatch="border-ds-accent">Core compute</Legend>
-                <Legend swatch="border-ds-border-strong">Storage / external</Legend>
-                <Legend line="border-t border-dashed border-ds-accent">request flow</Legend>
-                <Legend line="border-t border-ds-fg-muted">scheduled / deploy</Legend>
+                <Legend swatch="border-ds-accent">サイト本体の箱</Legend>
+                <Legend swatch="border-ds-fg-muted">そのほかの箱</Legend>
+                <Legend line="border-t border-dashed border-ds-accent">サイトからの要求の流れ（破線）</Legend>
+                <Legend line="border-t border-ds-fg-muted">デプロイの流れ（実線）</Legend>
             </div>
         </div>
     )
@@ -196,7 +209,7 @@ function ClusterRect({
                 width={w}
                 height={h}
                 fill="none"
-                className="stroke-ds-border"
+                className="stroke-ds-fg-muted"
                 strokeWidth={1}
                 strokeDasharray="4 3"
             />
@@ -225,7 +238,7 @@ function Box({
     y: number
     w: number
     h: number
-    label: string
+    label: BoxName
     sub?: string
     sub2?: string
     accent?: boolean
@@ -237,7 +250,7 @@ function Box({
                 y={y}
                 width={w}
                 height={h}
-                className={`fill-ds-bg ${accent ? "stroke-ds-accent" : "stroke-ds-border-strong"}`}
+                className={`fill-ds-bg ${accent ? "stroke-ds-accent" : "stroke-ds-fg-muted"}`}
                 strokeWidth={1}
             />
             <text
