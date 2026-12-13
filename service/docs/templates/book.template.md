@@ -1,7 +1,7 @@
 ---
 # 本（book）の雛形。service/docs/notes/books/<id>.md に置く
 # 知らない鍵は失敗になる。isbn・officialUrl・readAt は任意
-id: book-id                          # 一意のID（英数字とハイフン）
+id: book-id                          # ファイル名（.md を除く）と同じにする（英数字とハイフン）
 title: 本のタイトル
 kind: book                           # 置き場 books/ と合わせる
 topics:                              # 話題（文字列の配列。無ければ []）

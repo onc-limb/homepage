@@ -1,3 +1,4 @@
+import matter from "gray-matter"
 import fs from "node:fs"
 import path from "node:path"
 import { describe, it, expect } from "vitest"
@@ -10,7 +11,9 @@ import {
     isBookNote,
     isThoughtNote,
     NoteFrontmatterError,
+    NoteIdError,
     NoteLocationError,
+    NoteYamlError,
     parseNoteSource,
     parseNoteSources,
     type NoteSource,
@@ -169,6 +172,28 @@ describe("parseNoteSource()", () => {
     )
 })
 
+describe("parseNoteSource() on the id and the YAML", () => {
+    it.each([
+        ["thoughts", { key: "./thoughts/b.md", raw: thoughtSource("a").raw }],
+        ["books", { key: "./books/b.md", raw: bookSource("a").raw }],
+    ])("throws NoteIdError when the id differs from the file name in %s", (_folder, source) => {
+        // A copied template with its id left unchanged would give two notes the same URL
+        const error = parseError(source)
+        expect(error).toBeInstanceOf(NoteIdError)
+        expect((error as NoteIdError).file).toBe(source.key)
+        expect((error as NoteIdError).message).toContain('"a"')
+        expect((error as NoteIdError).message).toContain('"b"')
+    })
+
+    it("throws NoteYamlError naming the file when the frontmatter YAML cannot be read", () => {
+        const key = "./thoughts/broken.md"
+        const error = parseError({ key, raw: "---\nid: broken\ntitle: [unclosed\n---\n本文\n" })
+        expect(error).toBeInstanceOf(NoteYamlError)
+        expect((error as NoteYamlError).file).toBe(key)
+        expect((error as NoteYamlError).message).toContain(key)
+    })
+})
+
 describe("parseNoteSources()", () => {
     it("returns only the published notes", () => {
         const notes = parseNoteSources([
@@ -287,7 +312,8 @@ describe("the real md under docs/notes", () => {
                 key: `./${file.split(path.sep).join("/")}`,
                 raw: fs.readFileSync(path.join(NOTES_ROOT, file), "utf-8"),
             }))
-        const published = sources.filter(({ raw }) => /^publish:\s*true\s*$/m.test(raw))
+        // The template puts a comment after publish, so count through the YAML, not the raw line.
+        const published = sources.filter(({ raw }) => matter(raw).data.publish === true)
 
         // When / Then: 不正な md があれば失敗し、公開されたものだけが返る
         const notes = parseNoteSources(sources)

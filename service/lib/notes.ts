@@ -58,20 +58,43 @@ function describeIssue(issue: z.ZodError["issues"][number]): string {
     return `${where || "(root)"} ${issue.message}`
 }
 
-const FOLDER_PATTERN = /^\.\/(thoughts|books)\/[^/]+\.md$/
+/** frontmatter の YAML が読めないとき */
+export class NoteYamlError extends Error {
+    readonly file: string
+    constructor(file: string, cause: unknown) {
+        super(`${file}: cannot read the frontmatter YAML: ${cause instanceof Error ? cause.message : String(cause)}`, { cause })
+        this.name = "NoteYamlError"
+        this.file = file
+    }
+}
+
+/** id がファイル名（.md を除く）と違うとき。URL は id で決まるので、写した雛形の id の直し忘れで 2 本が同じ URL になるのを防ぐ */
+export class NoteIdError extends Error {
+    readonly file: string
+    constructor(file: string, id: string, expected: string) {
+        super(`${file}: id "${id}" must match the file name "${expected}"`)
+        this.name = "NoteIdError"
+        this.file = file
+    }
+}
+
+const FOLDER_PATTERN = /^\.\/(thoughts|books)\/([^/]+)\.md$/
 
 /** 1 つの md を検証して型付きの値にする。置き場が使うスキーマを決めるので、kind と置き場の食い違いは kind の失敗になる */
 export function parseNoteSource({ key, raw }: NoteSource): Note {
-    const folder = FOLDER_PATTERN.exec(key)?.[1]
-    if (!folder) throw new NoteLocationError(key)
-    const { data, content } = matter(raw)
-    if (folder === "thoughts") {
-        const parsed = thoughtFrontmatterSchema.safeParse(data)
-        if (!parsed.success) throw new NoteFrontmatterError(key, parsed.error)
-        return { ...parsed.data, body: content }
+    const match = FOLDER_PATTERN.exec(key)
+    if (!match) throw new NoteLocationError(key)
+    const [, folder, fileName] = match
+    let file: matter.GrayMatterFile<string>
+    try {
+        file = matter(raw)
+    } catch (error) {
+        throw new NoteYamlError(key, error)
     }
-    const parsed = bookFrontmatterSchema.safeParse(data)
+    const { data, content } = file
+    const parsed = folder === "thoughts" ? thoughtFrontmatterSchema.safeParse(data) : bookFrontmatterSchema.safeParse(data)
     if (!parsed.success) throw new NoteFrontmatterError(key, parsed.error)
+    if (parsed.data.id !== fileName) throw new NoteIdError(key, parsed.data.id, fileName)
     return { ...parsed.data, body: content }
 }
 
