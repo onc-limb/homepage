@@ -16,7 +16,6 @@ period: 2024年〜
 highlights:
     - App Router を使った静的生成（generateStaticParams）の実装
     - OpenNext による Cloudflare Workers へのデプロイ
-    - 問い合わせの Slack・メール通知
 category: personal
 links:
     github: https://github.com/onc-limb/homepage
