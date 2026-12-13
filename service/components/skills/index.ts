@@ -1,3 +1,2 @@
-export { RadarChart } from "./RadarChart"
-export { SkillCategorySection } from "./SkillCategorySection"
-export { SkillsList } from "./SkillsList"
+export { SkillDetail, skillDetailMetadata } from "./SkillDetail"
+export { SkillTables } from "./SkillTables"

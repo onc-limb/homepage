@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest"
 import postcss from "postcss"
 import tailwindcss from "tailwindcss"
 import config from "../../tailwind.config"
+import { LODGE_ATTRIBUTE, LODGE_OUTSIDE } from "../building/lodge"
 import { parseColorTokens, readSpec } from "./design-system-spec"
 
 /**
@@ -102,6 +103,42 @@ describe("tailwind ds namespace", () => {
         expect(rules.get(`.${cls}`), `.${cls}`).toMatchObject({ [prop]: value })
     })
 
+    // FloorMap frame widths from the mock (Maze.dc.html): 762 desktop, 358 phone.
+    it.each([
+        ["max-w-ds-map", "max-width", "762px"],
+        ["max-w-ds-map-small", "max-width", "358px"],
+    ] as const)("generates the map utility %s as %s: %s", async (cls, prop, value) => {
+        const rules = await generate([cls])
+        expect(rules.get(`.${cls}`), `.${cls}`).toMatchObject({ [prop]: value })
+    })
+
+    // LodgeExterior frame widths from the mock (Maze.dc.html SW): 1000 wide, 358 narrow.
+    it.each([
+        ["max-w-ds-lodge", "max-width", "min(1000px, calc((100svh - 8rem) * 1000 / 780))"],
+        ["max-w-ds-lodge-narrow", "max-width", "min(358px, calc((100svh - 8rem) * 358 / 400))"],
+    ] as const)("generates the lodge utility %s as %s: %s", async (cls, prop, value) => {
+        const rules = await generate([cls])
+        expect(rules.get(`.${cls}`), `.${cls}`).toMatchObject({ [prop]: value })
+    })
+
+    it("lays the first screen of Home over the sticky header (z-50)", async () => {
+        const rules = await generate(["z-ds-lodge", "z-50"])
+        const lodge = Number(rules.get(".z-ds-lodge")?.["z-index"])
+        expect(lodge, "z-ds-lodge").not.toBeNaN()
+        expect(lodge).toBeGreaterThan(Number(rules.get(".z-50")?.["z-index"]))
+    })
+
+    it("shows lodge-outside: utilities only while <html> carries data-lodge=\"outside\"", async () => {
+        const rules = await generate(["hidden", "lodge-outside:flex"])
+        expect(rules.get(".hidden"), ".hidden").toMatchObject({ display: "none" })
+        const selector = `html[${LODGE_ATTRIBUTE}="${LODGE_OUTSIDE}"] .lodge-outside\\:flex`
+        expect(rules.get(selector), selector).toMatchObject({ display: "flex" })
+        expect(
+            Array.from(rules.keys()).filter((s) => s.includes("lodge-outside") && s !== selector),
+            "no other selector for the variant"
+        ).toEqual([])
+    })
+
     it("switches the door size and the log columns at the md breakpoint", async () => {
         const result = await postcss([
             tailwindcss({
@@ -161,5 +198,32 @@ describe("tailwind ds namespace", () => {
         expect(kv, "md:grid-cols-ds-kv").toBeDefined()
         expect(kv.media).toContain("768px")
         expect(kv.decls).toMatchObject({ "grid-template-columns": "max-content minmax(0, 1fr)" })
+    })
+
+    it("lays the map and the guide PC in two columns at the xl breakpoint, the map column as wide as the map", async () => {
+        // ADR-0001 / order.md 守ること: xl 以上で [地図 | GuidePc]。地図の列の幅は maxWidth.ds-map と同じ値
+        const mapWidth = (config.theme?.extend?.maxWidth as Record<string, string>)["ds-map"]
+        const result = await postcss([
+            tailwindcss({
+                ...config,
+                content: [{ raw: "xl:grid-cols-ds-map-guide", extension: "html" }],
+            }),
+        ]).process("@tailwind utilities", { from: undefined })
+        const found: Record<string, { media: string; decls: Record<string, string> }> = {}
+        result.root.walkAtRules("media", (media) => {
+            media.walkRules((rule) => {
+                const decls: Record<string, string> = {}
+                rule.walkDecls((decl) => {
+                    decls[decl.prop] = decl.value
+                })
+                found[rule.selector] = { media: media.params, decls }
+            })
+        })
+        const columns = found[".xl\\:grid-cols-ds-map-guide"]
+        expect(columns, "xl:grid-cols-ds-map-guide").toBeDefined()
+        expect(columns.media).toContain("1280px")
+        const value = columns.decls["grid-template-columns"]
+        expect(value.split(/\s+/)[0], "first column is the map width").toBe(mapWidth)
+        expect(value.trim().split(/\s+(?![^(]*\))/), "two columns").toHaveLength(2)
     })
 })

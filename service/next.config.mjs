@@ -1,3 +1,5 @@
+import { PERMANENT_REDIRECTS } from './lib/redirects.mjs'
+
 const isProduction = process.env.NODE_ENV === 'production'
 
 /** @type {import('next').NextConfig} */
@@ -6,19 +8,6 @@ const nextConfig = {
         '/*': [
             './node_modules/.pnpm/@libsql+isomorphic-ws@*/node_modules/@libsql/isomorphic-ws/web.mjs',
             './node_modules/.pnpm/@libsql+isomorphic-ws@*/node_modules/@libsql/isomorphic-ws/web.cjs',
-        ],
-    },
-    images: {
-        unoptimized: true,
-        remotePatterns: [
-            {
-                protocol: "https",
-                hostname: "**",
-            },
-            {
-                protocol: "http",
-                hostname: "**",
-            },
         ],
     },
     // Next.js 16 から Turbopack が dev/build の既定になったため、
@@ -38,13 +27,12 @@ const nextConfig = {
             ? {
                 resolveAlias: {
                     '@libsql/client': './loaders/empty-module.js',
-                    // mermaid はクライアントの useEffect 内の動的 import でしか使わないが、
-                    // Turbopack は SSR 側にもチャンクを出力し、Worker のバンドルが約 1MB（gzip）増えるため、
-                    // サーバー側だけ空のモジュールに差し替える。
-                    mermaid: { browser: 'mermaid', default: './loaders/empty-module.js' },
                 },
             }
             : {}),
+    },
+    async redirects() {
+        return PERMANENT_REDIRECTS
     },
 };
 export default nextConfig;

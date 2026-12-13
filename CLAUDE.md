@@ -6,8 +6,8 @@ DB は libSQL（本番は Turso、開発は `service/local.db`）を drizzle で
 ## 構成
 
 - `service/` — Next.js アプリ本体（pnpm。依存とスクリプトはすべてここ）
-  - `app/` — ページと Route Handler（`app/api/`）。`studio/` は管理画面
-  - `components/` — UI（`components/ui/` は shadcn/ui）
+  - `app/` — ページと Route Handler（`/blog/<slug>` の転送、sitemap・robots など）
+  - `components/` — UI
   - `lib/` — データ取得・検証・ドメインの処理。`lib/db/` にスキーマ、`lib/validations/` に zod のスキーマ
   - `content/` — 取り込むコンテンツ、`drizzle/` — マイグレーション、`scripts/` — DB の運用スクリプト
 - `command/` — 補助の CLI（ニュースのクロール）

@@ -1,11 +1,11 @@
 import matter from "gray-matter"
 import { extractFlatListItems } from "./markdown-utils"
 import {
-    categoryOrder,
-    sortSkillsByLevel,
+    SKILL_SECTION_TITLES,
     type ListItem,
+    type ListSection,
+    type ListSubsection,
     type Skill,
-    type SkillCategory,
     type SkillMeta,
 } from "./skills-meta"
 
@@ -35,22 +35,22 @@ const skillSources: SkillSource[] = requireContext.keys().map((key: string) => {
     return { key, raw: typeof mdModule === "string" ? mdModule : mdModule.default || mdModule }
 })
 // Markdown から経験・知識を抽出するヘルパー関数（階層構造対応）
-function extractListItems(content: string, sectionTitle: string): ListItem[] {
+function extractListItems(content: string, sectionTitle: string): ListSection {
     const regex = new RegExp(`## ${sectionTitle}\\s*\\n([\\s\\S]*?)(?=\\n## |$)`, "i")
     const match = content.match(regex)
-    if (!match) return []
-    const sectionContent = match[1]
-    const lines = sectionContent.split("\n")
-    const result: ListItem[] = []
+    const result: ListSection = { items: [], subsections: [] }
+    if (!match) return result
+    const lines = match[1].split("\n")
     // サブセクション（### で始まる）とリストアイテムを解析
-    let currentSubsection: ListItem | null = null
+    let currentSubsection: ListSubsection | null = null
     const stack: { item: ListItem; indent: number }[] = []
+    const topLevel = () => (currentSubsection ? currentSubsection.items : result.items)
     for (const line of lines) {
         // サブセクション（### xxx）
         const subsectionMatch = line.match(/^###\s+(.+)$/)
         if (subsectionMatch) {
-            currentSubsection = { text: subsectionMatch[1], children: [] }
-            result.push(currentSubsection)
+            currentSubsection = { title: subsectionMatch[1], items: [] }
+            result.subsections.push(currentSubsection)
             stack.length = 0 // スタックをリセット
             continue
         }
@@ -58,17 +58,11 @@ function extractListItems(content: string, sectionTitle: string): ListItem[] {
         const listMatch = line.match(/^(\s*)-\s+(.+)$/)
         if (listMatch) {
             const indent = listMatch[1].length
-            const text = listMatch[2]
-            const newItem: ListItem = { text, children: [] }
+            const newItem: ListItem = { text: listMatch[2], children: [] }
             // インデントが0の場合はトップレベル
             if (indent === 0) {
-                if (currentSubsection) {
-                    currentSubsection.children.push(newItem)
-                } else {
-                    result.push(newItem)
-                }
+                topLevel().push(newItem)
                 stack.length = 0
-                stack.push({ item: newItem, indent })
             } else {
                 // インデントがある場合は親を探す
                 while (stack.length > 0 && stack[stack.length - 1].indent >= indent) {
@@ -76,13 +70,11 @@ function extractListItems(content: string, sectionTitle: string): ListItem[] {
                 }
                 if (stack.length > 0) {
                     stack[stack.length - 1].item.children.push(newItem)
-                } else if (currentSubsection) {
-                    currentSubsection.children.push(newItem)
                 } else {
-                    result.push(newItem)
+                    topLevel().push(newItem)
                 }
-                stack.push({ item: newItem, indent })
             }
+            stack.push({ item: newItem, indent })
         }
     }
     return result
@@ -99,10 +91,10 @@ function parseSkillMarkdown({ key, raw }: SkillSource): Skill {
         publish: meta.publish,
         // work / study 以外の値は無視し、階は level で決める
         context: meta.context === "work" || meta.context === "study" ? meta.context : undefined,
-        experience: extractListItems(content, "経験"),
-        knowledge: extractListItems(content, "知識"),
-        relatedTech: extractFlatListItems(content, "関連技術"),
-        relatedBooks: extractFlatListItems(content, "関連書籍"),
+        experience: extractListItems(content, SKILL_SECTION_TITLES.experience),
+        knowledge: extractListItems(content, SKILL_SECTION_TITLES.knowledge),
+        relatedTech: extractFlatListItems(content, SKILL_SECTION_TITLES.relatedTech),
+        relatedBooks: extractFlatListItems(content, SKILL_SECTION_TITLES.relatedBooks),
     }
 }
 
@@ -122,85 +114,4 @@ export function parseSkillSources(sources: SkillSource[]): Skill[] {
 // すべてのスキルを取得
 export function getSkills(): Skill[] {
     return parseSkillSources(skillSources)
-}
-
-// カテゴリ別にグループ化されたスキルを取得
-export function getSkillsByCategory(): Record<SkillCategory, Skill[]> {
-    const skills = getSkills()
-    return categoryOrder.reduce(
-        (acc, category) => {
-            acc[category] = sortSkillsByLevel(
-                skills.filter((skill) => skill.category === category)
-            )
-            return acc
-        },
-        {} as Record<SkillCategory, Skill[]>
-    )
-}
-
-/**
- * docs/design/skill.html の radar chart に必要な 8 軸定義。
- */
-export const RADAR_AXIS_KEYS = [
-    "backend",
-    "frontend",
-    "infra",
-    "arch",
-    "ai",
-    "devops",
-    "low",
-    "sec",
-] as const
-
-export type RadarAxisKey = (typeof RADAR_AXIS_KEYS)[number]
-
-export interface RadarAxis {
-    key: RadarAxisKey
-    label: string
-    total: number
-    count: number
-    ratio: number
-}
-
-const RADAR_AXIS_LABELS: Record<RadarAxisKey, string> = {
-    backend: "Backend",
-    frontend: "Frontend",
-    infra: "Infra/Cloud",
-    arch: "Architecture",
-    ai: "AI/MLOps",
-    devops: "DevOps",
-    low: "Low-level",
-    sec: "Security",
-}
-
-const AXIS_TO_CATEGORIES: Record<RadarAxisKey, SkillCategory[]> = {
-    backend: ["framework", "api", "database", "integration"],
-    frontend: ["frontend"],
-    infra: ["compute", "networking", "storage", "IaC", "container"],
-    arch: ["architecture"],
-    ai: ["ai-llm", "ml"],
-    devops: ["devops-sre", "tools", "testing"],
-    low: ["language"],
-    sec: ["security", "auth"],
-}
-
-/**
- * 各軸に紐付くカテゴリの level 合計と件数、描画用の相対値を返す。
- * 寄与スキルが 0 件の軸は total = 0, count = 0, ratio = 0 を返す。
- */
-export function getRadarAxes(skills: Skill[]): RadarAxis[] {
-    const totals = RADAR_AXIS_KEYS.map((key) => {
-        const categories = AXIS_TO_CATEGORIES[key]
-        const matched = skills.filter((s) => categories.includes(s.category))
-        const total = matched.reduce((sum, s) => sum + s.level, 0)
-        return { key, label: RADAR_AXIS_LABELS[key], total, count: matched.length }
-    })
-
-    const maxTotal = Math.max(0, ...totals.map((axis) => axis.total))
-
-    // スキル数の厚みを軸の大きさに反映しつつ外周内に収めるため、最大合計を 1 とする。
-    return totals.map((axis) => ({
-        ...axis,
-        ratio: maxTotal === 0 ? 0 : axis.total / maxTotal,
-    }))
 }

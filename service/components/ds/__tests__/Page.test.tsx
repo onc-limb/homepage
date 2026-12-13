@@ -25,6 +25,16 @@ describe("Page", () => {
         expect(precedes(command!, h1!), "command comes before h1").toBe(true)
     })
 
+    it("gives the h1 an id and makes it focusable from script only when titleId is given", () => {
+        const withId = render(<Page title="onclimb 山荘" titleId="lodge-heading" />).querySelector("h1")!
+        expect(withId.getAttribute("id")).toBe("lodge-heading")
+        expect(withId.getAttribute("tabindex"), "focusable, but not in the tab order").toBe("-1")
+
+        const plain = render(<Page title="自己紹介" />).querySelector("h1")!
+        expect(plain.hasAttribute("id")).toBe(false)
+        expect(plain.hasAttribute("tabindex")).toBe(false)
+    })
+
     it("draws the command line monospace and muted", () => {
         const root = render(<Page title="自己紹介" command="man onclimb" />)
         const command = elementWithText(root, "$ man onclimb")!

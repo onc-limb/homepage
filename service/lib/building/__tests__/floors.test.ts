@@ -1,7 +1,15 @@
 import fs from "node:fs"
 import path from "node:path"
 import { describe, it, expect } from "vitest"
-import { FLOORS, findFloor, findGroup, toUrl, toVirtualPath } from "@/lib/building/floors"
+import {
+    FLOORS,
+    findFloor,
+    findGroup,
+    floorOfUrl,
+    toPromptPath,
+    toUrl,
+    toVirtualPath,
+} from "@/lib/building/floors"
 
 /**
  * FLOORS contract tests.
@@ -20,7 +28,6 @@ const EXPECTED_GROUPS = [
         name: "自己学習",
         command: "ls -l ~/b1/studies | sort -k level",
         url: "/b1/studies",
-        href: "/skills",
     },
     {
         floor: "1f",
@@ -28,7 +35,6 @@ const EXPECTED_GROUPS = [
         name: "プロフィール",
         command: "man onclimb",
         url: "/1f/profile",
-        href: "/profile",
     },
     {
         floor: "1f",
@@ -36,7 +42,6 @@ const EXPECTED_GROUPS = [
         name: "連絡先",
         command: "finger onclimb",
         url: "/1f/contact",
-        href: "/contact",
     },
     {
         floor: "2f",
@@ -44,7 +49,6 @@ const EXPECTED_GROUPS = [
         name: "経歴",
         command: "ls -tr ~/2f/histories",
         url: "/2f/histories",
-        href: "/profile",
     },
     {
         floor: "2f",
@@ -52,7 +56,6 @@ const EXPECTED_GROUPS = [
         name: "スキル",
         command: "ls -l ~/2f/skills | sort -k level",
         url: "/2f/skills",
-        href: "/skills",
     },
     {
         floor: "3f",
@@ -60,7 +63,6 @@ const EXPECTED_GROUPS = [
         name: "ポートフォリオ",
         command: "git log --oneline ~/3f/portfolios",
         url: "/3f/portfolios",
-        href: "/portfolio",
     },
 ] as const
 
@@ -84,6 +86,17 @@ describe("FLOORS", () => {
         ])
     })
 
+    // 地図の素材（order.md: 1F〜3F = 木、B1 = 石、屋上 = 板張りのテラス）
+    it("gives each floor the material its map is drawn in", () => {
+        expect(FLOORS.map((floor) => ({ id: floor.id, material: floor.material }))).toEqual([
+            { id: "b1", material: "stone" },
+            { id: "1f", material: "wood" },
+            { id: "2f", material: "wood" },
+            { id: "3f", material: "wood" },
+            { id: "rf", material: "deck" },
+        ])
+    })
+
     it("defines exactly 6 groups with unique slugs and no notes / books", () => {
         const slugs = allGroups().map(({ group }) => group.slug)
 
@@ -99,7 +112,7 @@ describe("FLOORS", () => {
     })
 
     it.each(EXPECTED_GROUPS)(
-        "places $slug on $floor with its name, command, final url and transitional href",
+        "places $slug on $floor with its name, command and url",
         (expected) => {
             const found = allGroups().find(({ group }) => group.slug === expected.slug)
 
@@ -109,13 +122,11 @@ describe("FLOORS", () => {
                 name: found?.group.name,
                 command: found?.group.command,
                 url: found?.group.url,
-                href: found?.group.href,
             }).toEqual({
                 slug: expected.slug,
                 name: expected.name,
                 command: expected.command,
                 url: expected.url,
-                href: expected.href,
             })
         },
     )
@@ -134,6 +145,176 @@ describe("FLOORS", () => {
         for (const { floor, group } of allGroups()) {
             expect(group.url).toBe(`/${floor}/${group.slug}`)
         }
+    })
+})
+
+describe("FLOORS nav names and group notes", () => {
+    it("gives each floor the short name shown in the navigation", () => {
+        // Given the nav reads 案内 / B1 自己学習 / 1F プロフィール / 2F 経歴・技術 / 3F 作品・考え / 屋上 リンク
+        // When navName is read for each floor
+        // Then it is the short name that follows the label
+        expect(FLOORS.map((floor) => [floor.id, floor.navName])).toEqual([
+            ["b1", "自己学習"],
+            ["1f", "プロフィール"],
+            ["2f", "経歴・技術"],
+            ["3f", "作品・考え"],
+            ["rf", "リンク"],
+        ])
+    })
+
+    it("gives a one-line note only to the single-page groups profile and contact", () => {
+        // Given profile and contact hold a single page, the others are counted
+        // When note is read for each group
+        // Then only those two have a note and every other group has null
+        expect(allGroups().map(({ group }) => [group.slug, group.note])).toEqual([
+            ["studies", null],
+            ["profile", "自己紹介・関心・資格"],
+            ["contact", "フォーム・メール"],
+            ["histories", null],
+            ["skills", null],
+            ["portfolios", null],
+        ])
+    })
+})
+
+describe("FLOORS guide descriptions", () => {
+    // order.md やること 1（案内人の文面）: 階の説明と部屋の説明は定義に持たせ、組み立てはそこから引く
+    it("gives each floor the description the guide reads out", () => {
+        expect(FLOORS.map((floor) => [floor.id, floor.description])).toEqual([
+            ["b1", "関心を持って、個人開発や勉強で身につけた技術の階です。"],
+            ["1f", "入口のある階です。自己紹介と、連絡先があります。"],
+            ["2f", "実際に仕事で行ってきたことと、そこで使ってきた技術の階です。"],
+            ["3f", "事実というより、考え方や思想に近いものを置いた階です。"],
+            ["rf", "屋上です。ここから外のサイトへ出られます。"],
+        ])
+    })
+
+    it("gives a room description to the groups that are one room, and none to the groups split by category", () => {
+        expect(allGroups().map(({ group }) => [group.slug, group.roomDescription])).toEqual([
+            ["studies", null],
+            ["profile", "自己紹介と、変わらず持ち続けている関心、取得した資格です。"],
+            [
+                "contact",
+                "お仕事のご相談、技術的なご相談・壁打ちを受け付けています。帰る前に、ここで用件を伝えられます。",
+            ],
+            ["histories", "組み込みから Web、機械学習、AI まで。関わってきた仕事を古い順に置いてあります。"],
+            ["skills", null],
+            ["portfolios", "個人で設計・開発・運用しているプロダクトです。"],
+        ])
+        // A room description belongs exactly to the groups that have a single room on the map
+        for (const { group } of allGroups()) {
+            expect(group.roomDescription === null, group.slug).toBe(group.roomName === null)
+        }
+    })
+})
+
+describe("floorOfUrl()", () => {
+    it.each(FLOORS.map((floor) => [floor.url, floor.id]))("places the floor url %s on %s", (url, id) => {
+        expect(floorOfUrl(url)).toBe(id)
+    })
+
+    it.each([
+        ["/2f/skills", "2f"],
+        ["/2f/skills/typescript", "2f"],
+        ["/b1/studies", "b1"],
+        ["/1f/contact", "1f"],
+        ["/1f/profile", "1f"],
+        ["/2f/histories", "2f"],
+    ])("places %s under its floor url on %s", (url, id) => {
+        // Given a URL under a floor url (the final group URLs)
+        // Then it belongs to that floor
+        expect(floorOfUrl(url)).toBe(id)
+    })
+
+    it.each([
+        ["/3f/portfolios", "3f"],
+        ["/3f/portfolios/climbinsight", "3f"],
+    ])("places the portfolios URL %s on %s", (url, id) => {
+        // Given the portfolios moved to /3f/portfolios
+        // Then the list and its detail pages belong to 3F
+        expect(floorOfUrl(url)).toBe(id)
+    })
+
+    it("keeps no transitional href next to the url of a group", () => {
+        // Given every group links to its final URL
+        // Then no group carries a second link target that could drift from url
+        for (const { group } of allGroups()) {
+            expect("href" in group, group.slug).toBe(false)
+        }
+    })
+
+    it.each([
+        "/skills",
+        "/skills/typescript",
+        "/profile",
+        "/portfolio",
+        "/portfolio/climbinsight",
+        "/skillset",
+        "/profiles",
+        "/portfolios",
+        "/2fx",
+        "/b10",
+        "/books",
+        "/blog",
+        "/",
+    ])(
+        "places %s on no floor",
+        (url) => {
+            // Given a URL that only shares leading characters with a floor url or a group url,
+            //   or that belongs to no floor at all
+            // Then it is on no floor (the boundary is "/")
+            expect(floorOfUrl(url)).toBeNull()
+        },
+    )
+
+    it("resolves every group url without failing", () => {
+        for (const { group } of allGroups()) {
+            expect(floorOfUrl(group.url), group.url).not.toBeNull()
+        }
+    })
+
+    it("rejects a value that does not start with /", () => {
+        expect(() => floorOfUrl("skills")).toThrow()
+    })
+})
+
+describe("toPromptPath()", () => {
+    it("shows the site root as the bare home directory", () => {
+        expect(toPromptPath("/")).toBe("~")
+    })
+
+    it.each([
+        ["/2f/skills", "~/2f/skills"],
+        ["/2f/skills/typescript", "~/2f/skills/typescript"],
+        ["/b1/studies", "~/b1/studies"],
+        ["/2f", "~/2f"],
+        ["/rf", "~/rf"],
+        ["/1f/profile", "~/1f/profile"],
+        ["/2f/histories", "~/2f/histories"],
+        ["/1f/contact", "~/1f/contact"],
+        ["/3f/portfolios", "~/3f/portfolios"],
+        ["/3f/portfolios/climbinsight", "~/3f/portfolios/climbinsight"],
+    ])("turns %s into the virtual path %s", (url, expected) => {
+        // Given a floor URL or a group URL (or a page under it)
+        // When it is turned into a prompt path
+        // Then it is the virtual path of the floor / group it belongs to
+        expect(toPromptPath(url)).toBe(expected)
+    })
+
+    it.each([
+        ["/skills", "~/skills"],
+        ["/books", "~/books"],
+        ["/profile", "~/profile"],
+        ["/portfolio", "~/portfolio"],
+        ["/portfolio/climbinsight", "~/portfolio/climbinsight"],
+        ["/skillset", "~/skillset"],
+        ["/2fx", "~/2fx"],
+    ])("keeps %s, which belongs to no floor, as is under ~", (url, expected) => {
+        expect(toPromptPath(url)).toBe(expected)
+    })
+
+    it("rejects a value that does not start with /", () => {
+        expect(() => toPromptPath("skills")).toThrow()
     })
 })
 

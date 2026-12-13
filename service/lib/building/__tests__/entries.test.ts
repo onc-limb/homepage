@@ -55,7 +55,7 @@ afterEach(() => {
 
 const SKILLS_ROOT = path.resolve(__dirname, "../../../docs/skills")
 
-type SkillFile = { category: string; name: string; level: number; publish: boolean; displayName: string }
+type SkillFile = { category: string; name: string; level: number; publish: boolean; displayName: string; hasBody: boolean }
 
 const readSkillFiles = (): SkillFile[] =>
     fs
@@ -70,6 +70,8 @@ const readSkillFiles = (): SkillFile[] =>
                 level: Number(raw.match(/^level:\s*(\d)\s*$/m)?.[1]),
                 publish: /^publish:\s*true\s*$/m.test(raw),
                 displayName: raw.match(/^name:\s*(.+?)\s*$/m)?.[1] ?? "",
+                // 本文（frontmatter の後）に箇条書きが 1 つでもあるか
+                hasBody: /^\s*-\s+\S/m.test(raw.replace(/^---[\s\S]*?\n---/, "")),
             }
         })
 
@@ -138,8 +140,22 @@ describe("getEntries()", () => {
                 const entry = byPath(entries, `~/${dir}/${group}/${file.category}/${file.name}.md`)
 
                 expect(entry, `${file.category}/${file.name}.md`).toBeDefined()
-                expect(entry?.href).toBe(`/${dir}/${group}/${file.name}`)
+                // 本文が空のスキルは詳細ページを持たないので、一覧へ行く
+                expect(entry?.href).toBe(file.hasBody ? `/${dir}/${group}/${file.name}` : `/${dir}/${group}`)
                 expect(entry?.room).toBe(file.category)
+            }
+        })
+
+        it("lists the skills of each floor deepest experience first (level desc, then name), as sortSkillsByLevel does", async () => {
+            // order.md やること 1: 分野の部屋は「経験の深い順に置いてあります」。部屋の紙はこの並びのまま案内人が出す
+            const entries = await getEntries()
+            const skills = entries.filter((entry) => entry.level !== undefined)
+            expect(skills.length).toBeGreaterThan(1)
+            expect(new Set(skills.map((entry) => entry.level)).size, "fixture has several levels").toBeGreaterThan(1)
+            for (let i = 1; i < skills.length; i++) {
+                const [prev, cur] = [skills[i - 1], skills[i]]
+                const ordered = prev.level! > cur.level! || (prev.level === cur.level && prev.title.localeCompare(cur.title) <= 0)
+                expect(ordered, `${prev.title} (level ${prev.level}) before ${cur.title} (level ${cur.level})`).toBe(true)
             }
         })
 
@@ -190,7 +206,7 @@ describe("getEntries()", () => {
 
         it("replaces only '/' and whitespace in the title with '-'", async () => {
             // Given: 題名に "/"・空白・全角括弧を含む経歴が 1 件だけある
-            careerOverride.value = [{ period: "CURRENT", role: "CI/CD 基盤（社内）", bullets: ["基盤の構築"] }]
+            careerOverride.value = [{ role: "CI/CD 基盤（社内）", bullets: ["基盤の構築"] }]
 
             const entries = await getEntries()
             const histories = entries.filter((entry) => entry.group === "histories")
@@ -201,8 +217,8 @@ describe("getEntries()", () => {
 
         it("keeps paths unique when two histories share the same heading", async () => {
             careerOverride.value = [
-                { period: "CURRENT", role: "Web開発", bullets: ["新しい方"] },
-                { period: "START", role: "Web開発", bullets: ["古い方"] },
+                { role: "Web開発", bullets: ["新しい方"] },
+                { role: "Web開発", bullets: ["古い方"] },
             ]
 
             const entries = await getEntries()

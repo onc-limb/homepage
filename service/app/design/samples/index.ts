@@ -2,10 +2,16 @@ import { codeBlockSample } from "./code-block"
 import { colorsSample } from "./colors"
 import { dataTableSample } from "./data-table"
 import { doorButtonSample } from "./door-button"
+import { floorGuideSample } from "./floor-guide"
+import { floorMapSample } from "./floor-map"
+import { guidePcSample } from "./guide-pc"
+import { hashHeadingSample } from "./hash-heading"
 import { keyValueSample } from "./key-value"
+import { lodgeExteriorSample } from "./lodge-exterior"
 import { logListSample } from "./log-list"
 import { pageFrameSample } from "./page-frame"
 import { pagerDoorsSample } from "./pager-doors"
+import { peekBandSample } from "./peek-band"
 import { proseSample } from "./prose"
 import { sectionSample } from "./section"
 import { spacingSample } from "./spacing"
@@ -23,6 +29,7 @@ export const DESIGN_SAMPLES: readonly DesignSample[] = [
     spacingSample,
     pageFrameSample,
     sectionSample,
+    hashHeadingSample,
     keyValueSample,
     dataTableSample,
     codeBlockSample,
@@ -31,4 +38,9 @@ export const DESIGN_SAMPLES: readonly DesignSample[] = [
     logListSample,
     doorButtonSample,
     pagerDoorsSample,
+    floorMapSample,
+    floorGuideSample,
+    peekBandSample,
+    guidePcSample,
+    lodgeExteriorSample,
 ]

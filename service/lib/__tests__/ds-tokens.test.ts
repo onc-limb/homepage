@@ -15,9 +15,10 @@ import {
  *
  * The expected names and values come from docs/design-system.md
  * (section "3. トークン"), so the spec stays the only place the values are
- * written. globals.css must define every color token for both themes, keep
- * them effective inside nested `data-theme` subtrees, and leave the legacy
- * theme blocks untouched.
+ * written. globals.css must define every color token for both themes and
+ * keep them effective inside nested `data-theme` subtrees. The legacy theme
+ * blocks (the old --bg tokens) are gone, so the --ds-* blocks are the only
+ * theme blocks.
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -136,27 +137,27 @@ describe("design system tokens (--ds-*)", () => {
             }
         )
 
-        it("keeps the --ds-* tokens out of the legacy theme blocks", () => {
-            // Given the legacy blocks are identified by the legacy --bg token
-            // Then none of them declares a --ds-* property
+        it("has no legacy theme block (no block declares the old --bg token)", () => {
+            // Guards against a broken parser silently yielding no blocks
+            expect(blocks.some((b) => "--ds-bg" in b.vars)).toBe(true)
             const legacy = blocks.filter((b) => "--bg" in b.vars)
-            expect(legacy.length).toBeGreaterThanOrEqual(2)
-            for (const block of legacy) {
-                const dsNames = Object.keys(block.vars).filter((n) => n.startsWith("--ds-"))
-                expect(dsNames, block.selectors.join(", ")).toEqual([])
-            }
+            expect(legacy.map((b) => b.selectors)).toEqual([])
         })
 
-        it("leaves the legacy theme block selectors unchanged", () => {
-            // Widening the legacy dark block to [data-theme="dark"] would change
-            // the old tokens for nested subtrees, which this job must not do
-            const legacySelectors = blocks
-                .filter((b) => "--bg" in b.vars)
+        it("keeps the --ds-* theme blocks as the only theme blocks", () => {
+            // The theme blocks are the ones declaring --ds-bg; nothing outside
+            // them declares a theme-dependent custom property
+            const themeSelectors = blocks
+                .filter((b) => "--ds-bg" in b.vars)
                 .map((b) => b.selectors)
-            expect(legacySelectors).toEqual([
-                [":root", ':root[data-theme="dark"]'],
+            expect(themeSelectors).toEqual([
+                [":root", ':root[data-theme="dark"]', '[data-theme="dark"]'],
                 [':root[data-theme="light"]', '[data-theme="light"]'],
             ])
+            const others = blocks
+                .filter((b) => !("--ds-bg" in b.vars))
+                .flatMap((b) => Object.keys(b.vars).filter((n) => !n.startsWith("--ds-")))
+            expect(others).toEqual([])
         })
     })
 
@@ -199,13 +200,15 @@ describe("design system tokens (--ds-*)", () => {
             ["--ds-font", "M_PLUS_1_Code", "monospace"],
             ["--ds-font-prose", "M_PLUS_1", "sans-serif"],
         ] as const)(
-            "defines %s from the next/font %s variable with a %s fallback, resolvable on <html>",
+            "defines %s from the next/font %s variable with a %s fallback even without the root layout",
             (token, fontLoader, fallback) => {
                 // Given --ds-font is declared on :root, the next/font variable it
                 // references must be defined on <html> (not only on <body>)
                 const value = rootVars[token]
                 expect(value, `${token} missing on :root`).toBeDefined()
-                const m = value.match(new RegExp(`^var\\((--[\\w-]+)\\),\\s*${fallback}$`))
+                const m = value.match(
+                    new RegExp(`^var\\((--[\\w-]+),\\s*${fallback}\\),\\s*${fallback}$`),
+                )
                 expect(m, `${token}: ${value}`).not.toBeNull()
                 const fontVar = m![1]
 

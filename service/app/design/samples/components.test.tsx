@@ -2,6 +2,9 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeAll, describe, expect, it } from "vitest"
 
+import { LIT_MARK } from "@/components/ds/lit-mark"
+import { findGroup } from "@/lib/building/floors"
+
 import DesignPage from "../page"
 import { DESIGN_SAMPLES } from "./index"
 
@@ -11,6 +14,7 @@ const THEMES = ["light", "dark"] as const
 const COMPONENT_SAMPLES: Array<[string, string]> = [
     ["page", "h1"],
     ["section", "section > h2"],
+    ["hash-heading", "h2 > span[aria-hidden]"],
     ["key-value", "dl dt + dd"],
     ["data-table", "table thead th"],
     ["code-block", "pre > code"],
@@ -19,6 +23,10 @@ const COMPONENT_SAMPLES: Array<[string, string]> = [
     ["log-list", "ul > li a[href]"],
     ["door-button", "button, a[href]"],
     ["pager-doors", "nav[aria-label] a[href]"],
+    ["floor-guide", '[role="group"][aria-label="階"] button[aria-pressed]'],
+    ["peek-band", '[data-part="peek-band"]'],
+    ["guide-pc", "section h2"],
+    ["lodge-exterior", '[data-part="lodge-exterior"][aria-hidden="true"]'],
 ]
 
 let root: HTMLElement
@@ -42,7 +50,7 @@ function sampleBlock(theme: (typeof THEMES)[number], id: string): HTMLElement {
 }
 
 describe("/design component samples", () => {
-    it("registers a sample for each of the ten components", () => {
+    it("registers a sample for each of the components", () => {
         const ids = DESIGN_SAMPLES.map((s) => s.id)
         for (const [id] of COMPONENT_SAMPLES) expect(ids, id).toContain(id)
     })
@@ -70,6 +78,64 @@ describe("/design component samples", () => {
             }
             expect(block.querySelectorAll('[data-primary="true"]'), "primary").toHaveLength(2)
             expect(block.querySelectorAll('button[aria-pressed="true"]'), "pressed").toHaveLength(2)
+        })
+
+        it("shows FloorMap on wood, stone and terrace floors, with selected, lit and narrow-screen marks", () => {
+            const block = sampleBlock(theme, "floor-map")
+            const maps = Array.from(block.querySelectorAll<HTMLElement>("[data-floor]"))
+            const materials = new Set(maps.map((m) => m.getAttribute("data-material")))
+            for (const material of ["wood", "stone", "deck"]) {
+                expect(materials.has(material), material).toBe(true)
+            }
+            // One map per drawing; the width switches inside FloorMap with md:
+            expect(maps.filter((m) => m.hasAttribute("data-size")), "no size attribute").toEqual([])
+            expect(
+                maps.some((m) => m.querySelector('[data-part="mark"]') !== null),
+                "a map with a narrow-screen mark"
+            ).toBe(true)
+            expect(block.querySelectorAll('button[aria-pressed="true"]').length, "selected").toBeGreaterThan(0)
+            expect(block.querySelectorAll('[data-lit="true"]').length, "lit").toBeGreaterThan(0)
+            expect(block.querySelectorAll('[data-part="label"]').length, "labels").toBeGreaterThan(0)
+        })
+
+        it("shows FloorGuide with a selected floor and a floor with a count", () => {
+            const block = sampleBlock(theme, "floor-guide")
+            const floors = block.querySelectorAll('[role="group"][aria-label="階"] button')
+            expect(floors, "floors").toHaveLength(5)
+            expect(block.querySelectorAll('button[aria-pressed="true"]'), "selected").toHaveLength(1)
+            expect(block.querySelector('[data-part="roof"]'), "roof").not.toBeNull()
+            expect(block.textContent, "count").toMatch(new RegExp(`${LIT_MARK}\\d`))
+        })
+
+        it("shows PeekBand for a group page and for a detail page", () => {
+            const bands = Array.from(sampleBlock(theme, "peek-band").querySelectorAll('[data-part="peek-band"]'))
+            expect(bands, "two bands").toHaveLength(2)
+            const shown = bands.map((band) => ({
+                selected: band.querySelectorAll('[data-selected="true"]').length,
+                labels: band.querySelectorAll('[data-part="label"]').length,
+            }))
+            // The group sample selects the rooms of the group without labels; the detail sample one labelled room.
+            expect(shown.filter(({ selected, labels }) => selected > 0 && labels === 0), "group").toHaveLength(1)
+            expect(shown.filter(({ selected, labels }) => selected === 1 && labels === 1), "detail").toHaveLength(1)
+        })
+
+        it("shows GuidePc with the heading, more than five papers and the Contact door", () => {
+            const block = sampleBlock(theme, "guide-pc")
+            expect(block.querySelector("section h2")?.textContent).toContain("案内人")
+            expect(block.textContent, "docent").toContain("$ docent")
+            expect(block.textContent, "rest of the papers").toMatch(/ほか\s*\d+\s*枚/)
+            const contact = block.querySelector<HTMLElement>('[data-primary="true"]')
+            expect(contact?.textContent?.trim(), "Contact").toBe("Contact")
+            expect(contact?.getAttribute("href"), "Contact href").toBe(findGroup("contact").url)
+            expect(block.querySelectorAll("button[aria-pressed]").length, "searches").toBeGreaterThan(0)
+        })
+
+        it("shows LodgeExterior with the door closed and open, at the wide and the narrow size", () => {
+            const drawings = Array.from(
+                sampleBlock(theme, "lodge-exterior").querySelectorAll<HTMLElement>('[data-part="lodge-exterior"]')
+            )
+            const shown = drawings.map((d) => `${d.getAttribute("data-size")}/${d.getAttribute("data-door")}`)
+            expect([...shown].sort()).toEqual(["narrow/closed", "narrow/open", "wide/closed", "wide/open"])
         })
 
         it("shows PagerDoors in the middle, on the first and on the last page", () => {

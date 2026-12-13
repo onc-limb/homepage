@@ -16,16 +16,13 @@ vi.mock("../db", () => ({
     },
 }))
 
+import * as articlesModule from "./index"
 import {
-    createArticle,
-    deleteArticle,
     getArticleBySlug,
     getPublishedArticleBySlug,
     listArticles,
     listPublishedArticles,
     listPublishedArticlesByTag,
-    setArticleStatus,
-    updateArticle,
 } from "./index"
 
 // schema.ts の articles / article_tags / tags 定義に一致する DDL。
@@ -59,6 +56,24 @@ async function insertTag(name: string): Promise<number> {
     return tag.id
 }
 
+// 書き込み用の関数は撤去したので、読み取りのテストの準備は表へ直接入れる。
+async function insertArticle(input: {
+    slug: string
+    status: "draft" | "published"
+    tagIds?: number[]
+}): Promise<number> {
+    const [article] = await mocks.db
+        .insert(schema.articles)
+        .values({ slug: input.slug, title: "T", body: "B", status: input.status })
+        .returning()
+    if (input.tagIds && input.tagIds.length > 0) {
+        await mocks.db
+            .insert(schema.articleTags)
+            .values(input.tagIds.map((tagId) => ({ articleId: article.id, tagId })))
+    }
+    return article.id
+}
+
 // データ取得層が「握りつぶし」をしていないことを検証するための、必ず失敗する DB スタブ。
 // どのクエリビルダ入口（select/insert/update/delete）を叩いても即座に例外を投げるため、
 // data-access 関数がエラーを catch して空値へ潰していれば reject にならず、テストが落ちる。
@@ -81,35 +96,15 @@ beforeEach(async () => {
 })
 
 describe("articles data access", () => {
-    it("creates an article with tags and defaults to draft", async () => {
-        const tagId = await insertTag("typescript")
-
-        const article = await createArticle({
-            slug: "hello-world",
-            title: "Hello World",
-            body: "# Hi",
-            tagIds: [tagId],
-        })
-
-        expect(article.id).toBeGreaterThan(0)
-        expect(article.slug).toBe("hello-world")
-        expect(article.status).toBe("draft")
-        expect(article.tags).toEqual([{ id: tagId, name: "typescript" }])
-    })
-
-    it("toggles status between draft and published", async () => {
-        const created = await createArticle({ slug: "s", title: "T", body: "B" })
-
-        const published = await setArticleStatus(created.id, "published")
-        expect(published?.status).toBe("published")
-
-        const draft = await setArticleStatus(created.id, "draft")
-        expect(draft?.status).toBe("draft")
+    it("no longer exports the write functions used by the retired studio", () => {
+        for (const name of ["createArticle", "updateArticle", "deleteArticle", "setArticleStatus"]) {
+            expect(articlesModule, name).not.toHaveProperty(name)
+        }
     })
 
     it("lists all articles for admin but only published for the public list", async () => {
-        await createArticle({ slug: "pub", title: "P", body: "B", status: "published" })
-        await createArticle({ slug: "dft", title: "D", body: "B", status: "draft" })
+        await insertArticle({ slug: "pub", status: "published" })
+        await insertArticle({ slug: "dft", status: "draft" })
 
         const all = await listArticles()
         const published = await listPublishedArticles()
@@ -118,50 +113,29 @@ describe("articles data access", () => {
         expect(published.map((a) => a.slug)).toEqual(["pub"])
     })
 
-    it("fetches an article by slug, published-only for the public detail", async () => {
-        const created = await createArticle({
-            slug: "draft-post",
-            title: "T",
-            body: "B",
-            status: "draft",
-        })
+    it("fetches an article by slug, published-only for the redirect of old blog URLs", async () => {
+        const tsId = await insertTag("typescript")
+        await insertArticle({ slug: "draft-post", status: "draft" })
+        await insertArticle({ slug: "public-post", status: "published", tagIds: [tsId] })
 
         // 管理用は draft でも引ける。
         expect(await getArticleBySlug("draft-post")).not.toBeNull()
-        // 公開詳細用は draft を返さない。
+        // 公開用は draft を返さない。
         expect(await getPublishedArticleBySlug("draft-post")).toBeNull()
 
-        await setArticleStatus(created.id, "published")
-        const publicView = await getPublishedArticleBySlug("draft-post")
-        expect(publicView?.slug).toBe("draft-post")
+        const publicView = await getPublishedArticleBySlug("public-post")
+        expect(publicView?.slug).toBe("public-post")
+        expect(publicView?.tags).toEqual([{ id: tsId, name: "typescript" }])
     })
 
     it("filters published articles by tag id and tag slug", async () => {
         const tsId = await insertTag("typescript")
         const goId = await insertTag("go")
 
-        await createArticle({
-            slug: "ts-pub",
-            title: "T",
-            body: "B",
-            status: "published",
-            tagIds: [tsId],
-        })
-        await createArticle({
-            slug: "go-pub",
-            title: "G",
-            body: "B",
-            status: "published",
-            tagIds: [goId],
-        })
+        await insertArticle({ slug: "ts-pub", status: "published", tagIds: [tsId] })
+        await insertArticle({ slug: "go-pub", status: "published", tagIds: [goId] })
         // 同じタグでも draft は絞り込み結果に出ない。
-        await createArticle({
-            slug: "ts-draft",
-            title: "TD",
-            body: "B",
-            status: "draft",
-            tagIds: [tsId],
-        })
+        await insertArticle({ slug: "ts-draft", status: "draft", tagIds: [tsId] })
 
         const byId = await listPublishedArticlesByTag({ tagId: tsId })
         expect(byId.map((a) => a.slug)).toEqual(["ts-pub"])
@@ -169,146 +143,49 @@ describe("articles data access", () => {
         const bySlug = await listPublishedArticlesByTag({ tagSlug: "go" })
         expect(bySlug.map((a) => a.slug)).toEqual(["go-pub"])
     })
-
-    it("updates body/meta and replaces tag links", async () => {
-        const tsId = await insertTag("typescript")
-        const goId = await insertTag("go")
-
-        const created = await createArticle({
-            slug: "u",
-            title: "T",
-            body: "old",
-            tagIds: [tsId],
-        })
-
-        const updated = await updateArticle(created.id, {
-            title: "T2",
-            body: "new",
-            tagIds: [goId],
-        })
-
-        expect(updated?.title).toBe("T2")
-        expect(updated?.body).toBe("new")
-        expect(updated?.tags).toEqual([{ id: goId, name: "go" }])
-    })
-
-    it("deletes an article and cascades its tag links", async () => {
-        const tsId = await insertTag("typescript")
-        const created = await createArticle({
-            slug: "gone",
-            title: "T",
-            body: "B",
-            tagIds: [tsId],
-        })
-
-        await deleteArticle(created.id)
-
-        expect(await getArticleBySlug("gone")).toBeNull()
-        const links = await mocks.db.select().from(schema.articleTags)
-        expect(links).toHaveLength(0)
-    })
 })
 
 /**
  * エラー伝播（握りつぶし禁止）契約テスト。
  *
- * これらの data-access 関数は、公開ブログの Server Component
- * （listPublishedArticles → /blog、getPublishedArticleBySlug → /blog/[slug]）と
- * studio の Server Action の土台になっている。DB アクセスが失敗したとき、関数が
- * その例外を catch して空配列 / null に潰してしまうと、Next.js の App Router は
- * 正常応答とみなし app/error.tsx（致命時は app/global-error.tsx）へ到達しない。
+ * getPublishedArticleBySlug は、旧 URL /blog/[slug] の Route Handler（canonicalUrl への
+ * リダイレクト）の土台になっている。DB アクセスが失敗したとき、関数がその例外を catch して
+ * 空配列 / null に潰してしまうと、DB 障害が「記事が無い（404）」と区別できなくなる。
+ * 残した読み取り用の関数も同じ契約を持つ。
  *
  * ここでは必ず失敗する DB スタブ（throwingDb）を差し込み、各公開関数が
  * 「reject（例外伝播）」することを固定する。これにより:
  *   - 「見つからない（空一覧 / null）」という意図的フォールバックは既存テストで維持しつつ、
- *   - 「本来ユーザーに障害として見せるべき DB 障害」は throw され error boundary に届く、
+ *   - 「本来障害として見せるべき DB 障害」は throw される、
  * という 2 つの経路の切り分けを回帰的に守る。
  */
-describe("error propagation to the error boundary (no swallowing)", () => {
-    it("rejects when the public blog list query fails (does not swallow into [])", async () => {
-        // Given the DB is unavailable when the /blog Server Component fetches the list
-        // When listPublishedArticles runs
-        // Then it rejects so Next.js renders app/error.tsx (not an empty list)
+describe("error propagation (no swallowing)", () => {
+    it("rejects when the published list query fails (does not swallow into [])", async () => {
         mocks.db = throwingDb()
         await expect(listPublishedArticles()).rejects.toThrow("database unavailable")
     })
 
-    it("rejects when the public blog detail query fails (does not swallow into null)", async () => {
-        // Given the DB is unavailable when the /blog/[slug] Server Component fetches the article
+    it("rejects when the published article-by-slug query fails (does not swallow into null)", async () => {
+        // Given the DB is unavailable when the /blog/[slug] Route Handler fetches the article
         // When getPublishedArticleBySlug runs
         // Then it rejects (a DB fault must not be indistinguishable from a missing article)
         mocks.db = throwingDb()
-        await expect(getPublishedArticleBySlug("hello-world")).rejects.toThrow(
-            "database unavailable",
-        )
+        await expect(getPublishedArticleBySlug("hello-world")).rejects.toThrow("database unavailable")
     })
 
     it("rejects when the tag-filtered published list query fails", async () => {
-        // Given the DB is unavailable when filtering the public list by tag
-        // When listPublishedArticlesByTag runs
-        // Then it rejects rather than returning an empty result set
         mocks.db = throwingDb()
-        await expect(
-            listPublishedArticlesByTag({ tagSlug: "typescript" }),
-        ).rejects.toThrow("database unavailable")
-        await expect(
-            listPublishedArticlesByTag({ tagId: 1 }),
-        ).rejects.toThrow("database unavailable")
+        await expect(listPublishedArticlesByTag({ tagSlug: "typescript" })).rejects.toThrow("database unavailable")
+        await expect(listPublishedArticlesByTag({ tagId: 1 })).rejects.toThrow("database unavailable")
     })
 
     it("rejects when the admin article list query fails", async () => {
-        // Given the DB is unavailable when the studio list Server Component fetches articles
-        // When listArticles runs
-        // Then it rejects so the studio segment surfaces the failure via error.tsx
         mocks.db = throwingDb()
         await expect(listArticles()).rejects.toThrow("database unavailable")
     })
 
     it("rejects when the admin article-by-slug query fails", async () => {
-        // Given the DB is unavailable when fetching a single article for editing
-        // When getArticleBySlug runs
-        // Then it rejects rather than swallowing the fault into null
         mocks.db = throwingDb()
-        await expect(getArticleBySlug("hello-world")).rejects.toThrow(
-            "database unavailable",
-        )
-    })
-
-    it("rejects when the create Server Action write fails", async () => {
-        // Given the DB is unavailable when the create Server Action inserts a row
-        // When createArticle runs
-        // Then it rejects so the caller can propagate the failure to the error boundary
-        mocks.db = throwingDb()
-        await expect(
-            createArticle({ slug: "x", title: "T", body: "B" }),
-        ).rejects.toThrow("database unavailable")
-    })
-
-    it("rejects when the update Server Action write fails", async () => {
-        // Given the DB is unavailable when the update Server Action mutates a row
-        // When updateArticle runs
-        // Then it rejects instead of silently reporting success
-        mocks.db = throwingDb()
-        await expect(
-            updateArticle(1, { title: "T2" }),
-        ).rejects.toThrow("database unavailable")
-    })
-
-    it("rejects when the status-toggle Server Action write fails", async () => {
-        // Given the DB is unavailable when toggling publish state
-        // When setArticleStatus runs
-        // Then it rejects rather than swallowing the write error into null
-        mocks.db = throwingDb()
-        await expect(
-            setArticleStatus(1, "published"),
-        ).rejects.toThrow("database unavailable")
-    })
-
-    it("rejects when the delete Server Action write fails", async () => {
-        // Given the DB is unavailable when the delete Server Action removes a row
-        // When deleteArticle runs
-        // Then it rejects so the failure reaches the error boundary
-        mocks.db = throwingDb()
-        await expect(deleteArticle(1)).rejects.toThrow("database unavailable")
+        await expect(getArticleBySlug("hello-world")).rejects.toThrow("database unavailable")
     })
 })

@@ -1,0 +1,156 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import {
+    LODGE_ATTRIBUTE,
+    LODGE_ENTERED_KEY,
+    LODGE_ENTERED_VALUE,
+    LODGE_ENTRANCE_SELECTOR,
+    LODGE_OUTSIDE,
+    LODGE_READY_ATTRIBUTE,
+    lodgeBootScript,
+    lodgeViewOnLoad,
+} from "@/lib/building/lodge"
+import { FLOORS } from "@/lib/building/floors"
+import { HOME_HREF, NAV_ITEMS } from "@/lib/constants"
+
+/**
+ * Contract tests for the first screen of Home (lib/building/lodge.ts).
+ *
+ * The first screen (the lodge seen from outside) is shown only when <html> carries
+ * data-lodge="outside". A script that runs before the first paint decides it:
+ *   - the URL is Home and the visit has no "entered" mark in sessionStorage -> data-lodge="outside"
+ *   - any other page -> no attribute, and the mark is set (coming back to Home starts inside)
+ * The rule is a pure function, lodgeViewOnLoad(path, homePath, entered), and the script runs that rule.
+ *
+ * Reference: order.md AC-1・制約（属性を付けるのは描画の前に動くスクリプト）, Issue #356 受け入れ条件 2
+ */
+
+/** Runs the inline script the way the browser does: as standalone source, without module scope. */
+function runBoot() {
+    new Function(lodgeBootScript)()
+}
+const outside = () => document.documentElement.getAttribute(LODGE_ATTRIBUTE)
+const goTo = (path: string) => window.history.replaceState(null, "", path)
+
+// Every floor page and the group pages under them (the navigation and the doors of the lodge).
+const OTHER_PAGES = [
+    ...new Set([
+        ...NAV_ITEMS.map((item) => item.href).filter((href) => href !== HOME_HREF),
+        ...FLOORS.flatMap((floor) => floor.groups.map((group) => group.url)),
+    ]),
+]
+
+beforeEach(() => {
+    sessionStorage.clear()
+    document.documentElement.removeAttribute(LODGE_ATTRIBUTE)
+    document.documentElement.removeAttribute(LODGE_READY_ATTRIBUTE)
+    goTo(HOME_HREF)
+})
+afterEach(() => {
+    vi.restoreAllMocks()
+    sessionStorage.clear()
+    document.documentElement.removeAttribute(LODGE_ATTRIBUTE)
+    goTo(HOME_HREF)
+})
+
+describe("HOME_HREF", () => {
+    it("is the first navigation item", () => {
+        expect(NAV_ITEMS[0].href).toBe(HOME_HREF)
+    })
+})
+
+describe("lodgeViewOnLoad()", () => {
+    it("shows the outside on Home when the visit has not entered yet, without setting the mark", () => {
+        expect(lodgeViewOnLoad(HOME_HREF, HOME_HREF, false)).toEqual({ outside: true, markEntered: false })
+    })
+
+    it("does not show the outside on Home once the visit has entered", () => {
+        expect(lodgeViewOnLoad(HOME_HREF, HOME_HREF, true).outside).toBe(false)
+    })
+
+    it.each(OTHER_PAGES)("does not show the outside on %s and sets the mark there", (path) => {
+        expect(lodgeViewOnLoad(path, HOME_HREF, false)).toEqual({ outside: false, markEntered: true })
+        expect(lodgeViewOnLoad(path, HOME_HREF, true).outside).toBe(false)
+    })
+
+    it("compares with the Home path it is given, not with a path written inside it", () => {
+        expect(lodgeViewOnLoad("/lodge", "/lodge", false).outside).toBe(true)
+        expect(lodgeViewOnLoad(HOME_HREF, "/lodge", false)).toEqual({ outside: false, markEntered: true })
+    })
+})
+
+describe("lodgeBootScript", () => {
+    it("puts data-lodge=\"outside\" on <html> on Home when nothing is marked", () => {
+        runBoot()
+        expect(outside()).toBe(LODGE_OUTSIDE)
+        expect(sessionStorage.getItem(LODGE_ENTERED_KEY), "not marked before entering").toBeNull()
+    })
+
+    it("starts inside on Home when the visit is marked", () => {
+        sessionStorage.setItem(LODGE_ENTERED_KEY, LODGE_ENTERED_VALUE)
+        runBoot()
+        expect(outside()).toBeNull()
+    })
+
+    it.each(OTHER_PAGES)("marks the visit and starts inside on %s", (path) => {
+        goTo(path)
+        runBoot()
+        expect(outside()).toBeNull()
+        expect(sessionStorage.getItem(LODGE_ENTERED_KEY)).toBe(LODGE_ENTERED_VALUE)
+    })
+
+    it("starts inside on Home after another page of the same visit was opened first", () => {
+        goTo(FLOORS[0].url)
+        runBoot()
+        goTo(HOME_HREF)
+        runBoot()
+        expect(outside()).toBeNull()
+    })
+
+    it("does not throw when sessionStorage throws", () => {
+        vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+            throw new Error("blocked")
+        })
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("blocked")
+        })
+        expect(() => runBoot()).not.toThrow()
+        goTo(FLOORS[0].url)
+        document.documentElement.removeAttribute(LODGE_ATTRIBUTE)
+        expect(() => runBoot()).not.toThrow()
+        expect(outside(), "another page never shows the outside").toBeNull()
+    })
+
+    describe("before React runs the layer", () => {
+        let layer: HTMLButtonElement
+        beforeEach(() => {
+            layer = document.createElement("button")
+            layer.dataset.part = "lodge-entrance"
+            document.body.append(layer)
+        })
+        afterEach(() => layer.remove())
+
+        it("lets a press on the layer enter at once, so that failed scripts do not keep the visitor outside", () => {
+            expect(layer.matches(LODGE_ENTRANCE_SELECTOR)).toBe(true)
+            runBoot()
+            expect(outside()).toBe(LODGE_OUTSIDE)
+            layer.click()
+            expect(outside()).toBeNull()
+            expect(sessionStorage.getItem(LODGE_ENTERED_KEY)).toBe(LODGE_ENTERED_VALUE)
+        })
+
+        it("leaves presses to React once <html> is marked ready", () => {
+            runBoot()
+            document.documentElement.setAttribute(LODGE_READY_ATTRIBUTE, "")
+            layer.click()
+            expect(outside()).toBe(LODGE_OUTSIDE)
+        })
+
+        it("ignores presses outside the layer", () => {
+            runBoot()
+            document.body.click()
+            expect(outside()).toBe(LODGE_OUTSIDE)
+        })
+    })
+})

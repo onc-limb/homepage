@@ -3,8 +3,7 @@
 ## Application behavior
 
 - `/robots.txt` allows public pages and points crawlers to `/sitemap.xml`.
-- `/studio` and `/api` are disallowed in `robots.txt`.
-- Studio pages also emit `noindex, nofollow` metadata as defense in depth.
+- `/api` is disallowed in `robots.txt`.
 - Canonical URLs use `NEXT_PUBLIC_SITE_URL`, which defaults to `https://onc-limb.com`.
 
 ## Production URL verification (OPS-04)
