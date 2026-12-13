@@ -44,7 +44,7 @@ tag cache と queue は置かない。R2・D1・Durable Objects・KV など、Cl
 
 - 事前に描いたページと画像を返すという要求を、リソースを増やさずに満たせるのは B だけ。
 - サイトに ISR が無いので、B で足りないものが今は無い。C と D は、使わない機能のためにリソースと運用を足すことになる。
-- B から C へ移るのは、設定の差し替えとリソースの作成で足りる。今 B を選んでも、後で C へ移れなくなることは無い。
+- B から C へ移るのは、設定の差し替え・リソースの作成・デプロイの手順の変更（`build.command` を消し、`opennextjs-cloudflare deploy` にそろえる。`service/docs/opennext-cache.md` の 7 節）で足りる。今 B を選んでも、後で C へ移れなくなることは無い。
 
 ## 帰結
 
@@ -56,7 +56,7 @@ tag cache と queue は置かない。R2・D1・Durable Objects・KV など、Cl
   StaticAssetsIncrementalCache: Failed to set to read-only cache key=/route-cache/APP_PAGE/<hash>/$/3f/portfolios/nope type=cache
   ```
 
-- デプロイの手順に `populateCache local` が要る。`wrangler.jsonc` の `build.command` に入れてあるので、`wrangler` がビルドを流す経路では自動で動く。`package.json` の `preview` スクリプト（`opennextjs-cloudflare build && opennextjs-cloudflare preview`）は `build.command` を通らない別の経路で、この確認は未実施。
+- デプロイの手順に `populateCache local` が要る。`wrangler.jsonc` の `build.command` に入れてあるので、`wrangler dev`・`wrangler deploy` を通る経路（`opennextjs-cloudflare preview`・`deploy` の中から呼ぶものを含む）では自動で動く。そのため `pnpm preview` と `pnpm deploy` は、ビルドを 2 回流す。
 - `open-next.config.ts` と `wrangler.jsonc` の該当箇所は、`service/lib/__tests__/open-next-config.test.ts` が固定している。
 
 ## 出典

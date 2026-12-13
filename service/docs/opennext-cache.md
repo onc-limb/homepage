@@ -26,6 +26,9 @@
 
 preview で、次の順に流す（リポジトリの直下からでなく、`service/` の中で行う）。`wrangler dev` は `build.command` を流すので、ビルドと `populateCache local` も一緒に動く。
 
+- `.env*` の無い場所で流す（TAKT の worktree か、`.env*`・`.dev.vars`・`local.db` を除いて写した場所）。`.env.local` があると、`opennextjs-cloudflare build` が中身を Worker に焼き込み、`wrangler dev` も読む。`--var` で渡した名前だけは上書きされるが、ほかの名前（`TURSO_AUTH_TOKEN` など）は `.env.local` の値で動き、問い合わせの Server Action が本番の DB に書きうる。
+- 起動の前に `ls -a | grep -E '^\.env|^\.dev\.vars'` が空であることを見る。起動ログに「Using secrets defined in .env」が出たら止める。
+
 ```bash
 # 一時的な DB（/blog/<slug> のリダイレクトを確かめるときだけ。service/local.db と .env.local は使わない）
 turso dev --db-file <tmp>/probe.db --port 18787
@@ -126,7 +129,7 @@ H-2（`"use cache"`・`cacheTag`・PPR）に進むなら、次が要る。
 2. `cacheTag` / `revalidateTag` / `updateTag` を使うなら、tag cache（D1 か Durable Objects）を足す。
 3. 時間ベースの再検証（`revalidate`・`cacheLife`）を使うなら、queue（`doQueue`）を足す。
 4. PPR を使うなら、`enableCacheInterception` を付けない（公式: cache interception は PPR で動かない）。
-5. `build.command` は `populateCache local` のまま変えない。リモートの R2 への反映は、`deploy` / `upload` が自動で `populateCache remote` を流して行う（7 節）。
+5. `wrangler.jsonc` の `build.command` を消し、デプロイを `opennextjs-cloudflare deploy` にそろえる。残すと、デプロイの中でビルドがやり直されて build id が変わり、R2 のキャッシュが当たらなくなる（7 節）。
 
 手順は 7 節に書いた。
 
@@ -222,9 +225,13 @@ npx wrangler@latest d1 create onc-limb-next-tag-cache
 ```
 
 - 上は、公式の例を `onc-limb` に合わせた形。tag cache は D1 か Durable Objects の**どちらか一方**を選ぶ。使わない側の行は書かない。
-- `build.command` は、R2 へ移っても `opennextjs-cloudflare build && opennextjs-cloudflare populateCache local` のまま変えない。`build.command` には `populateCache remote` を入れない。
-  - 理由: `build.command` は `wrangler dev` を起動するたびに流れる（2 節）。ここを `remote` にすると、ローカルの確認のたびにリモートの R2 へ書き込み、バケットが無ければ作ってしまう。
-  - リモートの R2 への反映は、`opennextjs-cloudflare deploy` と `upload` が、自分で `populateCache` を `remote` として自動で流す（公式の `cli` ページ。`@opennextjs/cloudflare` 1.20.17 の `deploy.js`・`upload.js` でも確認した）。
+- R2 へ移るときは、`build.command` を消す（`populateCache remote` にもしない）。
+  - `wrangler deploy` は、`opennextjs-cloudflare deploy` から呼ばれたときも `build.command` を流す。`deploy` が `populateCache remote` で R2 に書いた後に、`build.command` の `opennextjs-cloudflare build` が `next build` をやり直し、build id が変わる。R2 の鍵は build id を含むので、上がった Worker は R2 の中身を読めず、OG 画像は字体を読めずに 500 に戻る（`@opennextjs/cloudflare` 1.20.17 の `deploy.js`・`r2-incremental-cache.js` と wrangler 4.161.0 の custom build を読んで確かめた。リモートへのデプロイでは試していない）。
+  - `remote` にすると、`wrangler dev` のたびにリモートの R2 へ書く。
+  - デプロイは `pnpm deploy`（`opennextjs-cloudflare build && opennextjs-cloudflare deploy`）で行う。Workers Builds は、ビルドのコマンドを `npx opennextjs-cloudflare build`、デプロイのコマンドを `npx opennextjs-cloudflare deploy` にする。`deploy` が `populateCache remote` を自分で流す。
+  - ローカルの確かめは `pnpm preview`（`populateCache local` のあとに `wrangler dev`）で行う。
+  - `service/lib/__tests__/open-next-config.test.ts` の `build.command` の固定も、合わせて直す。
+  - デプロイのあと、`/3f/portfolios/<id>/opengraph-image` が 200・`x-nextjs-cache: HIT` で返ることを見る。
 
 ### 7.4 `open-next.config.ts` の変更点
 
