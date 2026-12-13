@@ -18,6 +18,7 @@
         "db:migrate:prod": "tsx --env-file=.env.local scripts/migrate.ts",
         "db:baseline": "tsx scripts/baseline-migrations.ts",
         "db:baseline:prod": "tsx --env-file=.env.local scripts/baseline-migrations.ts",
+        "db:export-books": "tsx scripts/export-books-to-notes.ts",
         "db:seed": "tsx --env-file=.env.local scripts/seed.ts"
     },
     "dependencies": {
