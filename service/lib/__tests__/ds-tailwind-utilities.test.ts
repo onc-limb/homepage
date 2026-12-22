@@ -32,8 +32,8 @@ async function generate(classes: string[]): Promise<Map<string, Record<string, s
 }
 
 describe("tailwind ds namespace", () => {
-    it("maps all 27 color tokens to bg-ds-* utilities backed by the CSS variables", async () => {
-        expect(colorNames).toHaveLength(27)
+    it("maps all 33 color tokens to bg-ds-* utilities backed by the CSS variables", async () => {
+        expect(colorNames).toHaveLength(33)
         const rules = await generate(colorNames.map((n) => `bg-ds-${n}`))
         for (const name of colorNames) {
             expect(rules.get(`.bg-ds-${name}`), `.bg-ds-${name}`).toMatchObject({
