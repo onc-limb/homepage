@@ -399,10 +399,22 @@ describe("drawing and disposing", () => {
         walk.dispose()
         expect([renderer.live.size, host.childElementCount, resizeObservers.size]).toEqual([0, 0, 0])
         expect(renderer.dispose).toHaveBeenCalled()
+        // 呼ばないと、階を切り替えるたびに WebGL の context がたまる
+        expect(renderer.forceContextLoss).toHaveBeenCalled()
 
         document.fonts.dispatchEvent(new Event("loadingdone"))
         html.dataset.theme = "dark"
         await settle()
         expect(renderer.frames).toHaveLength(drawn)
+    })
+
+    it("leaves nothing behind when the first drawing fails", async () => {
+        const options = await optionsOf("1f")
+        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
+        expect(() => createScene(host, options)).toThrow()
+        const renderer = renderers.at(-1)!
+        expect(renderer.dispose).toHaveBeenCalled()
+        expect(renderer.forceContextLoss).toHaveBeenCalled()
+        expect([host.childElementCount, resizeObservers.size]).toEqual([0, 0])
     })
 })

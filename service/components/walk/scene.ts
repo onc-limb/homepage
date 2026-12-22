@@ -207,7 +207,25 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
         painters.forEach((paint) => paint(style))
         draw()
     }
-    repaint()
+    const release = () => {
+        scene.traverse((object) => {
+            if (!(object instanceof THREE.Mesh || object instanceof THREE.Sprite)) return
+            // Sprite の geometry は three が全体で共有する
+            if (object instanceof THREE.Mesh) object.geometry.dispose()
+            object.material.map?.dispose()
+            object.material.dispose()
+        })
+        renderer.dispose()
+        renderer.forceContextLoss()
+        renderer.domElement.remove()
+    }
+    try {
+        repaint()
+    } catch (error) {
+        // 呼んだ側は dispose を受け取れないので、ここで片付ける
+        release()
+        throw error
+    }
 
     // ResizeObserver は見始めたときにも知らせるので、同じ大きさなら描かない
     const resizeObserver = new ResizeObserver(() => {
@@ -225,16 +243,7 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
             resizeObserver.disconnect()
             themeObserver.disconnect()
             document.fonts.removeEventListener("loadingdone", repaint)
-            scene.traverse((object) => {
-                if (!(object instanceof THREE.Mesh || object instanceof THREE.Sprite)) return
-                // Sprite の geometry は three が全体で共有する
-                if (object instanceof THREE.Mesh) object.geometry.dispose()
-                object.material.map?.dispose()
-                object.material.dispose()
-            })
-            renderer.dispose()
-            renderer.forceContextLoss()
-            renderer.domElement.remove()
+            release()
         },
     }
 }
