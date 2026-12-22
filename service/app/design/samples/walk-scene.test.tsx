@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { SceneOptions } from "@/components/walk/scene"
+import { FLOORS } from "@/lib/building/floors"
+import { projectTopDown } from "@/lib/building/layout"
+
+/**
+ * /design の WalkScene の見本の contract tests. Reference: order.md AC-7, Issue #411
+ * 描画（components/walk/scene）は丸ごと偽物にし、見本が渡す引数・片付け・失敗の扱いを確かめる。
+ */
+
+const dispose = vi.fn()
+const createScene = vi.fn((_host: HTMLElement, _options: SceneOptions) => ({ dispose }))
+const load = vi.fn(async () => {})
+
+let container: HTMLElement
+let root: Root
+
+beforeEach(async () => {
+    vi.resetAllMocks()
+    createScene.mockImplementation(() => ({ dispose }))
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    // 読み込みは 1 度しか起きないので、テストごとにモジュールを読み直す
+    vi.resetModules()
+    vi.doMock("@/components/walk/scene", async () => {
+        await load()
+        return { WALK_VIEW_LENGTH: 350, createScene }
+    })
+    const { DESIGN_SAMPLES } = await import("./index")
+    const { Sample } = DESIGN_SAMPLES.find(({ id }) => id === "walk-scene")!
+    container = document.body.appendChild(document.createElement("div"))
+    root = createRoot(container)
+    await act(async () => root.render(<Sample theme="light" />))
+})
+
+afterEach(async () => {
+    await act(async () => root.unmount())
+    container.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+})
+
+const buttons = () => Array.from(container.querySelectorAll("button"))
+const settle = () => act(async () => vi.dynamicImportSettled())
+const press = async (button: HTMLButtonElement) => {
+    await act(async () => button.click())
+    await settle()
+}
+const toggle = () => press(buttons()[0])
+const choose = (name: string) => press(buttons().find(({ textContent }) => textContent === name)!)
+const map = () => container.querySelector("[data-floor]")
+const message = () => container.querySelector('[role="status"]')?.textContent ?? ""
+const drawn = () => createScene.mock.lastCall![1]
+
+describe("WalkScene sample", () => {
+    it("shows only a button, draws when it is pressed and cleans up when it is pressed again", async () => {
+        expect(buttons()).toHaveLength(1)
+        expect([container.textContent, map()]).toEqual([buttons()[0].textContent, null])
+        expect(load).not.toHaveBeenCalled()
+
+        await toggle()
+        expect(createScene).toHaveBeenCalledTimes(1)
+        expect(container.contains(createScene.mock.lastCall![0])).toBe(true)
+        expect([map() !== null, message()]).toEqual([true, ""])
+        expect(dispose).not.toHaveBeenCalled()
+
+        await toggle()
+        expect(dispose).toHaveBeenCalledTimes(1)
+        expect([buttons().length, map()]).toEqual([1, null])
+    })
+
+    it.each([
+        ["b1", 10, Infinity],
+        ["1f", 2, 2],
+        ["2f", 10, Infinity],
+        ["3f", 1, 1],
+        ["rf", 3, 3],
+    ])("draws %s beside the map of the same layout, leaving no other scene", async (id, min, max) => {
+        await toggle()
+        await choose(FLOORS.find((floor) => floor.id === id)!.label)
+        expect(createScene.mock.calls.length - dispose.mock.calls.length).toBe(1)
+
+        const names = drawn().model.labels.map(({ text }) => text)
+        expect(names.length).toBeGreaterThanOrEqual(min)
+        expect(names.length).toBeLessThanOrEqual(max)
+        expect(map()!.getAttribute("data-floor")).toBe(id)
+        const labels = Array.from(map()!.querySelectorAll('[data-part="label"]'))
+        expect(labels.map(({ textContent }) => textContent)).toEqual(names)
+    })
+
+    it.each(FLOORS.map(({ label }) => label))("switches %s between the whole building and the walking distance", async (label) => {
+        await toggle()
+        await choose(label)
+        await choose("全体")
+        const { model, center, viewLength } = drawn()
+        const origin = projectTopDown(center)
+        const reaches = model.boxes.flatMap(({ rect: { x, y, w, h }, bottom, height }) =>
+            [x, x + w].flatMap((cornerX) =>
+                [y, y + h].flatMap((cornerY) => {
+                    const flat = projectTopDown({ x: cornerX, y: cornerY })
+                    // 高さは cos30° に縮んで上へ写る
+                    const lifted = [bottom, bottom + height].map((up) => flat.y - origin.y - up * Math.cos(Math.PI / 6))
+                    return [flat.x - origin.x, ...lifted].map(Math.abs)
+                })
+            )
+        )
+        expect(Math.max(...reaches)).toBeLessThanOrEqual(viewLength / 2)
+
+        await choose("歩くときの近さ")
+        expect(drawn()).toMatchObject({ viewLength: 350, center: drawn().start.position })
+        expect(createScene.mock.calls.length - dispose.mock.calls.length).toBe(1)
+    })
+
+    it("does not draw when it is closed while loading", async () => {
+        let finish = () => {}
+        load.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+        await act(async () => buttons()[0].click())
+        await vi.waitFor(() => expect(load).toHaveBeenCalled())
+        await act(async () => buttons()[0].click())
+        finish()
+        await settle()
+        expect(createScene).not.toHaveBeenCalled()
+        expect(buttons()).toHaveLength(1)
+    })
+
+    it.each([
+        ["loading", () => load.mockRejectedValue(new Error("offline"))],
+        ["WebGL", () => createScene.mockImplementation(() => { throw new Error("no WebGL") })],
+    ])("shows a short message and keeps the page when %s fails", async (_, fail) => {
+        vi.spyOn(console, "error").mockImplementation(() => {})
+        fail()
+        await toggle()
+        expect(message()).not.toBe("")
+        expect(map()).not.toBeNull()
+
+        await toggle()
+        expect([buttons().length, message()]).toEqual([1, ""])
+    })
+})
