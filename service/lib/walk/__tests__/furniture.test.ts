@@ -200,7 +200,7 @@ const CONTACT: Placed[] = [
 ]
 const CORRIDOR: Placed[] = [
     ["runner", 24, 17, 706, 26],
-    ["bench", 440, 46, 60, 10, "back"],
+    ["bench", 448, 46, 60, 10, "back"],
     ["pot", 6, 5, 16, 16],
     ...[90, 200, 440, 620].map((x): Placed => ["lamp", x, 52, 5, 5]),
 ]
@@ -260,6 +260,30 @@ describe("buildFurniture(): character of each floor", () => {
         const roomOf = (group: string): Rect => layout.rooms.find((room) => room.group === group)!.rect
         const rooms = [...placedIn(roomOf("profile"), PROFILE), ...placedIn(roomOf("contact"), CONTACT)]
         expect(inOrder(furniture)).toEqual(inOrder([...rooms, ...placedIn(layout.corridor, CORRIDOR)]))
+    })
+
+    it.each(FLOOR_IDS)("spreads the furniture of %s over both halves of its rooms wider than 80", async (id) => {
+        const { layout, solids } = await setUpReal(id)
+        for (const { rect, name } of layout.rooms.filter((room) => room.rect.w > 80)) {
+            const centers = itemsIn(solids, rect).map((item) => item.rect.x + item.rect.w / 2 - rect.x - rect.w / 2)
+            expect([Math.min(...centers) < 0, Math.max(...centers) > 0], name).toEqual([true, true])
+        }
+    })
+
+    it.each(FLOOR_IDS)("turns the low shelves of %s away from the side wall they stand at", async (id) => {
+        const { layout, furniture } = await setUpReal(id)
+        for (const { rect: room, name } of layout.rooms) {
+            const sideways = itemsIn(furniture, room).filter(({ kind, rect }) => kind === "low-shelf" && rect.h > rect.w)
+            expect(sideways.filter(({ rect, facing }) => rect.x - room.x === 3 && facing !== "right"), name).toEqual([])
+            expect(sideways.filter(({ rect, facing }) => room.x + room.w - rect.x - rect.w === 3 && facing !== "left"), name).toEqual([])
+        }
+    })
+
+    it.each(FLOOR_IDS)("keeps the lamps of %s off the doors and the other furniture", async (id) => {
+        const { layout, furniture, solids } = await setUpReal(id)
+        const lamps = furniture.filter(({ kind }) => kind === "lamp")
+        const others = [...layout.rooms.map(({ door }) => ({ ...door, y: door.y - 3, h: door.h + 6 })), ...solids.map(({ rect }) => rect)]
+        expect(lamps.filter(({ rect }) => others.some((other) => overlaps(rect, other)))).toEqual([])
     })
 
     it.each(FLOOR_IDS.filter((id) => id !== "1f"))("puts only runners and lamps in the corridor of %s", async (id) => {

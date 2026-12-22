@@ -29,6 +29,7 @@ const STAND_CLEARANCE = 20
 const PATH_WIDTH = 24 // この幅があれば、経路の格子の線が必ず 1 本は通れる
 const NARROW_WIDTH = 80
 const SECTION_WIDTH = 180
+const SECTION_GAP = 24 // 隣の区切りの家具とくっつかず、間を歩ける
 const RUG = { w: 130, h: 92 }
 const SPOTS = [0, 1, 0.5, 0.25, 0.75]
 
@@ -96,7 +97,7 @@ const CORRIDOR: Part[] = [
 ]
 // ほかの階の廊下は扉が多く、ベンチや鉢を置くと通りにくい
 const CORRIDOR_1F: Part[] = [
-    ["bench", 440, 46, 60, 10, "back"],
+    ["bench", 448, 46, 60, 10, "back"],
     ["pot", 6, 5, 16, 16],
 ]
 
@@ -109,9 +110,9 @@ const WORK_TABLE: Part[] = [["big-table", 0, 0, 40, 90], ["stool", 46, 18, 14, 1
 const TOOLS: Part[] = [["tool-shelf", 0, 0, 66, 16], ["crate", 0, 22, 28, 28], ["barrel", 34, 22, 18, 18]]
 const STOCK: Part[] = [["low-shelf", 0, 0, 14, 30, "right"], ["crate", 20, 0, 22, 22], ["stool", 48, 0, 14, 14]]
 const TALK: Part[] = [["sofa", 0, 0, 26, 68, "right"], ["low-table", 32, 18, 28, 32]]
-const READING: Part[] = [["armchair", 0, 0, 28, 26], ["low-shelf", 34, 0, 14, 30], ["pot", 0, 32, 18, 18]]
-const TERRACE_BENCH: Part[] = [["bench", 0, 0, 60, 10], ["pot", 0, 16, 18, 18], ["pot", 42, 16, 18, 18]]
-const TERRACE_TABLE: Part[] = [["low-table", 16, 0, 28, 32], ["chair", 0, 36, 18, 15, "back"], ["chair", 42, 36, 18, 15, "back"]]
+const READING: Part[] = [["armchair", 0, 0, 28, 26], ["low-shelf", 34, 0, 14, 30, "right"], ["pot", 0, 32, 18, 18]]
+const TERRACE_BENCH: Part[] = [["pot", 0, 0, 18, 18], ["bench", 22, 2, 60, 10], ["pot", 86, 0, 18, 18]]
+const TERRACE_TABLE: Part[] = [["chair", 0, 7, 15, 18, "right"], ["low-table", 21, 0, 28, 32], ["chair", 55, 7, 15, 18, "left"]]
 
 type Themed = { narrow: Part[][]; medium: Part[][]; wide: Part[][] }
 
@@ -167,16 +168,24 @@ function keepOutOf(layout: FloorLayout, room: RoomLayout, props: readonly Prop[]
     ]
 }
 
+const MIRROR: Record<Facing, Facing> = { left: "right", right: "left", back: "back", front: "front" }
+
+// 右に寄せるときは、背が右の壁に付くように左右を裏返す
+const mirrored = (group: Part[], width: number): Part[] =>
+    group.map(([kind, x, y, w, h, facing = "front"]) => [kind, width - x - w, y, w, h, MIRROR[facing]])
+
 // 範囲の中の決まった位置を順に試し、組の全部が空いている最初の場所に置く。無ければ置かない
-function placeGroup(area: Rect, group: Part[], keepOut: readonly Rect[]): Furniture[] {
+function placeGroup(area: Rect, group: Part[], keepOut: readonly Rect[], fromRight: boolean): Furniture[] {
     const width = Math.max(...group.map(([, x, , w]) => x + w))
     const height = Math.max(...group.map(([, , y, , h]) => y + h))
     if (width > area.w || height > area.h) return []
 
-    for (const fx of SPOTS) {
+    for (const spot of SPOTS) {
+        const fx = fromRight ? 1 - spot : spot
+        const parts = fx > 0.5 ? mirrored(group, width) : group
         for (const fy of SPOTS) {
             const origin = { ...area, x: area.x + (area.w - width) * fx, y: area.y + (area.h - height) * fy }
-            const items = group.map((part) => toFurniture(origin, part))
+            const items = parts.map((part) => toFurniture(origin, part))
             if (items.every(({ rect }) => !keepOut.some((other) => overlaps(rect, other)))) return items
         }
     }
@@ -189,8 +198,8 @@ function sectionsOf({ x, y, w, h }: Rect): Rect[] {
     const left = x + WALL_FACE
     const right = x + w - WALL_FACE
     return Array.from({ length: count }, (_, i) => {
-        const from = i === 0 ? left : x + SECTION_WIDTH * i
-        const to = i === count - 1 ? right : x + SECTION_WIDTH * (i + 1)
+        const from = i === 0 ? left : x + SECTION_WIDTH * i + SECTION_GAP / 2
+        const to = i === count - 1 ? right : x + SECTION_WIDTH * (i + 1) - SECTION_GAP / 2
         return { x: from, y: y + WALL_FACE, w: to - from, h: h - WALL_FACE * 2 }
     })
 }
@@ -206,9 +215,10 @@ function furnishRoom(layout: FloorLayout, room: RoomLayout, props: readonly Prop
         const rug = toFurniture(area, ["rug", (area.w - rugWidth) / 2, (area.h - RUG.h) / 2, rugWidth, RUG.h])
         const items = [rug]
         // 隣の区切りと同じ並びにならないように、始める組をずらす
-        const start = section % groups.length
+        const start = (layout.rooms.indexOf(room) + section) % groups.length
         for (const group of [...groups.slice(start), ...groups.slice(0, start)]) {
-            const placed = placeGroup(area, group, keepOut)
+            // 片側に寄らないように、組を 1 つおきに右から試す
+            const placed = placeGroup(area, group, keepOut, groups.indexOf(group) % 2 === 1)
             items.push(...placed)
             keepOut.push(...placed.map(({ rect }) => rect))
         }
@@ -224,5 +234,9 @@ export function buildFurniture(layout: FloorLayout, props: readonly Prop[]): Fur
     })
     const corridor = layout.floor === "1f" ? [...CORRIDOR, ...CORRIDOR_1F] : CORRIDOR
 
-    return [...rooms, ...corridor.map((part) => toFurniture(layout.corridor, part))]
+    // 灯りは扉の前に立てない
+    const clearOfDoors = ({ kind, rect }: Furniture): boolean =>
+        kind !== "lamp" || !layout.rooms.some(({ door }) => overlaps(rect, grow(door, WALL_FACE)))
+
+    return [...rooms, ...corridor.map((part) => toFurniture(layout.corridor, part)).filter(clearOfDoors)]
 }
