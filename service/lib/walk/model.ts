@@ -28,6 +28,8 @@ const WALL_HEIGHT = 14
 const DOOR_HEIGHT = 66
 const STAIR_STEPS = 11
 const STEP_HEIGHT = 7
+// 段が両脇の壁の中に入ると、2 段目の上面が壁の上面と同じ高さで重なってちらつく
+const STAIR_INSET = 3
 const FOUNDATION_MARGIN = 8
 const FOUNDATION_HEIGHT = 13
 // 土台の上面がデッキの上面より下に隠れるように、DECK_DROP より厚くする
@@ -94,7 +96,12 @@ function steps({ floor, stairs }: FloorLayout): Box[] {
     const colors = [color, jointColor]
     const depth = stairs.h / STAIR_STEPS
     return Array.from({ length: STAIR_STEPS }, (_, i) => {
-        const rect = { x: stairs.x, y: stairs.y + depth * (STAIR_STEPS - 1 - i), w: stairs.w, h: depth }
+        const rect = {
+            x: stairs.x + STAIR_INSET,
+            y: stairs.y + depth * (STAIR_STEPS - 1 - i),
+            w: stairs.w - STAIR_INSET * 2,
+            h: depth,
+        }
         return box(rect, 0, STEP_HEIGHT * (i + 1), plain(colors[i % colors.length]))
     })
 }

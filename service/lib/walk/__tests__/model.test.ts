@@ -165,7 +165,8 @@ describe("stairs", () => {
 
         steps.forEach((step, i) => {
             const front = i === 0 ? stairs.y + stairs.h : steps[i - 1].rect.y
-            expect(step.rect).toMatchObject({ x: stairs.x, w: stairs.w })
+            // 両脇は壁の内側の面まで
+            expect(step.rect).toMatchObject({ x: stairs.x + 3, w: stairs.w - 6 })
             expect(step.rect.y + step.rect.h).toBeCloseTo(front, 6)
             expect(topOf(step)).toBeCloseTo(7 * (i + 1), 6)
             // 前の段との間に、向こうが見えるすき間を残さない
@@ -183,6 +184,19 @@ describe("stairs", () => {
         const { color, jointColor } = SURFACES[id].floor
         expect([...new Set(colors)].sort()).toEqual([color, jointColor].sort())
         expect(colors.filter((value, i) => value === colors[i + 1])).toEqual([])
+    })
+})
+
+describe("surfaces", () => {
+    it.each(FLOOR_IDS)("never puts the tops of two colors at the same height in the same place on %s", async (id) => {
+        const { boxes } = (await setUp(id)).model
+        const flickering = boxes.flatMap((a, i) =>
+            boxes
+                .slice(i + 1)
+                .filter((b) => a.color !== b.color && Math.abs(topOf(a) - topOf(b)) < EPSILON && overlaps(a.rect, b.rect))
+                .map((b) => [a, b])
+        )
+        expect(flickering).toEqual([])
     })
 })
 
