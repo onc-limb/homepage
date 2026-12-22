@@ -94,6 +94,17 @@ const walk = (world: World, from: Point, to: Point): Point =>
         return moved
     }, from)
 
+// 1 フレームずつ歩くように、角まで決まった歩幅で move を繰り返す
+const follow = (world: World, from: Point, path: Point[], stride: number): Point =>
+    path.reduce((start, corner) => {
+        let position = start
+        for (let left = Math.ceil(distance(start, corner) / stride); left > 0; left--) {
+            const ratio = Math.min(1, stride / distance(position, corner))
+            position = move(world, position, { x: (corner.x - position.x) * ratio, y: (corner.y - position.y) * ratio })
+        }
+        return position
+    }, from)
+
 const expectRoundTrip = (world: World, target: Point): void => {
     expectAt(walk(world, world.start.position, target), target)
     expectAt(walk(world, target, world.start.position), world.start.position)
@@ -129,9 +140,12 @@ describe("buildWorld()", () => {
         for (const { rect, door, name } of layout.rooms) {
             const { x, y } = centerOf(door)
             const besideDoor = [door.x - 1, door.x + door.w + 1].map((x) => ({ x, y }))
-            const sides = [rect.x, rect.x + rect.w].map((x) => ({ x, y: centerOf(rect).y }))
+            // 仕切りが途中で切れていないことも見るため、真ん中のほかに両端の近く（隣の壁に当たらない 15 内側）を確かめる
+            const sides = [rect.x, rect.x + rect.w].flatMap((x) =>
+                [rect.y + 15, centerOf(rect).y, rect.y + rect.h - 15].map((y) => ({ x, y }))
+            )
             expect(isBlocked(world, { x, y }), name).toBe(false)
-            expect([...besideDoor, ...sides].map((point) => isBlocked(world, point)), name).toEqual(Array(4).fill(true))
+            expect([...besideDoor, ...sides].map((point) => isBlocked(world, point)), name).toEqual(Array(8).fill(true))
         }
     })
 
@@ -166,6 +180,34 @@ describe("walking on the real data", () => {
         const layout = await realLayout(id)
         const world = buildWorld(layout)
         for (const room of layout.rooms) expectRoundTrip(world, centerOf(room.rect))
+    })
+
+    it.each(FLOOR_IDS)("does not get stuck on %s when it follows a path in small steps", async (id) => {
+        const layout = await realLayout(id)
+        const world = buildWorld(layout)
+        for (const { rect, name } of layout.rooms) {
+            const target = { x: rect.x + rect.w * 0.25, y: rect.y + rect.h * 0.2 }
+            const path = findPath(world, world.start.position, target)
+            expectAt(path[path.length - 1], target)
+            for (const stride of [1.7, 4.1]) {
+                expect(distance(follow(world, world.start.position, path, stride), target), `${name} by ${stride}`).toBeLessThan(0.01)
+            }
+        }
+    })
+
+    it.each(FLOOR_IDS)("returns only the corners of the way to the rooms of %s", async (id) => {
+        const layout = await realLayout(id)
+        const world = buildWorld(layout)
+        const isInSight = (from: Point, to: Point): boolean => {
+            const steps = Math.ceil(distance(from, to) / STEP)
+            return Array.from({ length: steps }, (_, i) => (i + 1) / steps).every(
+                (ratio) => !hitsSolid(world, { x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio })
+            )
+        }
+        for (const { rect, name } of layout.rooms) {
+            const points = [world.start.position, ...findPath(world, world.start.position, centerOf(rect))]
+            points.slice(2).forEach((point, i) => expect(isInSight(points[i], point), name).toBe(false))
+        }
     })
 
     it.each(["3f", "rf"] as const)("walks from the corridor into the back of %s, which has no rooms", async (id) => {
@@ -236,6 +278,14 @@ describe("move()", () => {
         const end = move(world, { x: 300, y: 260 }, { x, y: 100 })
         expect(end.x).toBeCloseTo(300 + x, 6)
         expectBetween(end.y, 279 - STEP, 279)
+    })
+
+    it("goes through a door along its edge with a rounding error in its position", async () => {
+        const layout = await realLayout("b1")
+        const world = buildWorld(layout)
+        const { door } = layout.rooms.find((room) => room.row === "back")!
+        const from = { x: door.x + RADIUS - 2e-13, y: 260 }
+        expect(move(world, from, { x: 0, y: -45 }).y).toBeCloseTo(215, 6)
     })
 
     it("slides along a wall at its side", async () => {

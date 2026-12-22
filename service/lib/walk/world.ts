@@ -22,6 +22,8 @@ const COLLISION_STEP = 3
 const PATH_CELL = 8
 
 const HALF_WALL = WALL_THICKNESS / 2
+// 道は壁にちょうど接して通ることがあり、小刻みに進んだときの丸め誤差でそこをふさがないようにする
+const ROUNDING_ALLOWANCE = 1e-6
 const NEIGHBORS: Point[] = [
     { x: PATH_CELL, y: 0 },
     { x: -PATH_CELL, y: 0 },
@@ -71,7 +73,7 @@ export function buildWorld(layout: FloorLayout, obstacles: readonly Rect[] = [])
 
 const touches = (rect: Rect, { x, y }: Point): boolean =>
     Math.hypot(Math.max(rect.x - x, 0, x - rect.x - rect.w), Math.max(rect.y - y, 0, y - rect.y - rect.h)) <
-    CHARACTER_RADIUS
+    CHARACTER_RADIUS - ROUNDING_ALLOWANCE
 
 export function isBlocked(world: World, point: Point): boolean {
     return world.walls.some((wall) => touches(wall.rect, point)) || world.obstacles.some((rect) => touches(rect, point))
