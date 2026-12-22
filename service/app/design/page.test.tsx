@@ -57,7 +57,7 @@ describe("/design page", () => {
 
     describe.each(THEMES)("%s frame", (theme) => {
         it("lists every color token with its name, this theme's value and a swatch", () => {
-            expect(colorTokens).toHaveLength(27)
+            expect(colorTokens).toHaveLength(33)
             const el = frame(theme)
             const content = text(el)
             for (const token of colorTokens) {

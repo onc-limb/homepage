@@ -263,6 +263,12 @@ RPG 表示の中では、次の動きを使う。
 | `--ds-map-tree-2` | まわりの木（明るい方） | `#6c9f4c` | `#2a6444` |
 | `--ds-map-trunk` | 木の幹 | `#7a5a36` | `#4b3824` |
 | `--ds-map-hill` | 遠くの山の稜線 | `#d3e2b3` | `#182f22` |
+| `--ds-map-rug` | 敷物 | `#b3614a` | `#7a3f32` |
+| `--ds-map-cream` | 紙と、布の明るい所（敷物の縁取りなど） | `#f0e2bd` | `#a89870` |
+| `--ds-map-sofa` | ソファ | `#6f9478` | `#47695a` |
+| `--ds-map-cushion` | 座布団・クッション | `#dda044` | `#b98138` |
+| `--ds-map-fire` | 暖炉の火・灯り | `#ff9440` | `#ffa24f` |
+| `--ds-map-skin` | 登山者の肌 | `#e8b98f` | `#e8b98f` |
 
 ページの地: 全ページの `body` は `background: var(--ds-bg)`・`color: var(--ds-fg)` を持つ（モック `Site.dc.html` の本文と同じ）。`color-scheme` は dark / light のトークンのブロックに置き、入れ子の `[data-theme="light"]` でも light になる。選択色とスクロールバーは指定せず、ブラウザの既定にする。
 

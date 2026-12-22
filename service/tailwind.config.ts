@@ -49,6 +49,12 @@ const config: Config = {
                     "map-tree-2": "var(--ds-map-tree-2)",
                     "map-trunk": "var(--ds-map-trunk)",
                     "map-hill": "var(--ds-map-hill)",
+                    "map-rug": "var(--ds-map-rug)",
+                    "map-cream": "var(--ds-map-cream)",
+                    "map-sofa": "var(--ds-map-sofa)",
+                    "map-cushion": "var(--ds-map-cushion)",
+                    "map-fire": "var(--ds-map-fire)",
+                    "map-skin": "var(--ds-map-skin)",
                 },
             },
             // Design system namespace (docs/design-system.md §3). Values live in

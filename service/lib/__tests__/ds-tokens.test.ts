@@ -105,13 +105,13 @@ const THEME_SCOPES = [
 
 describe("design system tokens (--ds-*)", () => {
     describe("spec tables (docs/design-system.md)", () => {
-        it("lists 10 base colors and 17 map colors", () => {
+        it("lists 10 base colors and 23 map colors", () => {
             // Guards against a broken parser silently yielding zero rows
             const names = colorTokens.map((t) => t.name)
-            expect(names).toHaveLength(27)
-            expect(names.filter((n) => n.startsWith("--ds-map-"))).toHaveLength(17)
+            expect(names).toHaveLength(33)
+            expect(names.filter((n) => n.startsWith("--ds-map-"))).toHaveLength(23)
             expect(names).toContain("--ds-border-strong")
-            expect(new Set(names).size).toBe(27)
+            expect(new Set(names).size).toBe(33)
         })
 
         it("lists 10 type tokens and 5 spacing tokens", () => {

@@ -45,6 +45,12 @@ export const COLOR_TOKENS: readonly ColorTokenView[] = [
     { name: "--ds-map-tree-2", role: "まわりの木（明るい方）", light: "#6c9f4c", dark: "#2a6444", swatch: "bg-ds-map-tree-2" },
     { name: "--ds-map-trunk", role: "木の幹", light: "#7a5a36", dark: "#4b3824", swatch: "bg-ds-map-trunk" },
     { name: "--ds-map-hill", role: "遠くの山の稜線", light: "#d3e2b3", dark: "#182f22", swatch: "bg-ds-map-hill" },
+    { name: "--ds-map-rug", role: "敷物", light: "#b3614a", dark: "#7a3f32", swatch: "bg-ds-map-rug" },
+    { name: "--ds-map-cream", role: "紙と、布の明るい所（敷物の縁取りなど）", light: "#f0e2bd", dark: "#a89870", swatch: "bg-ds-map-cream" },
+    { name: "--ds-map-sofa", role: "ソファ", light: "#6f9478", dark: "#47695a", swatch: "bg-ds-map-sofa" },
+    { name: "--ds-map-cushion", role: "座布団・クッション", light: "#dda044", dark: "#b98138", swatch: "bg-ds-map-cushion" },
+    { name: "--ds-map-fire", role: "暖炉の火・灯り", light: "#ff9440", dark: "#ffa24f", swatch: "bg-ds-map-fire" },
+    { name: "--ds-map-skin", role: "登山者の肌", light: "#e8b98f", dark: "#e8b98f", swatch: "bg-ds-map-skin" },
 ]
 
 export type TextTokenView = { name: string; value: string; utility: string }
