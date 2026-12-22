@@ -1,0 +1,153 @@
+// 山荘の 1 つの階の形を箱の一覧にする純粋関数だけを置くモジュール。描くライブラリを替えても使えるようにする。
+// 座標は layout.ts の傾ける前のもの。高さは床の上面を 0 とする。
+
+import { findFloor, type FloorMaterial } from "../building/floors"
+import type { FloorLayout, Point, Rect } from "../building/layout"
+import type { World } from "./world"
+
+export type ColorToken = `--ds-${string}` // docs/design-system.md の色の表の名前
+
+type Jointed = { color: ColorToken; pattern: "planks" | "logs"; jointColor: ColorToken }
+type Surface = { color: ColorToken; pattern: "plain" } | Jointed
+
+export type Box = { rect: Rect; bottom: number; height: number } & Surface
+
+export interface Label {
+    text: string
+    position: Point
+}
+
+export interface Model {
+    boxes: readonly Box[] // 動かない箱
+    climber: readonly Box[] // 足元の中心が原点で、+y を向く
+    labels: readonly Label[]
+}
+
+const FAR_WALL_HEIGHT = 66
+const WALL_HEIGHT = 14
+const DOOR_HEIGHT = 66
+const STAIR_STEPS = 11
+const STEP_HEIGHT = 7
+// 段が両脇の壁の中に入ると、2 段目の上面が壁の上面と同じ高さで重なってちらつく
+const STAIR_INSET = 3
+const FOUNDATION_MARGIN = 8
+const FOUNDATION_HEIGHT = 13
+// 土台の上面がデッキの上面より下に隠れるように、DECK_DROP より厚くする
+const SLAB_THICKNESS = 5
+const CORRIDOR_RISE = 0.5
+const DECK_DROP = 4
+// 閉じた扉は外壁と同じ厚みの所にあるので、少し大きくして面の重なりを避ける
+const DOOR_MARGIN = 1
+const HANDLE = { size: 4, bottom: 30, inset: 4, protrusion: 2 }
+
+const MATERIALS: Record<FloorMaterial, { floor: Jointed; wall: Surface }> = {
+    wood: {
+        floor: { color: "--ds-map-wood", pattern: "planks", jointColor: "--ds-map-wood-joint" },
+        wall: { color: "--ds-map-wood-wall", pattern: "logs", jointColor: "--ds-map-wood-shade" },
+    },
+    stone: {
+        floor: { color: "--ds-map-stone", pattern: "planks", jointColor: "--ds-map-stone-joint" },
+        wall: { color: "--ds-map-stone-wall", pattern: "logs", jointColor: "--ds-map-stone-shade" },
+    },
+    deck: {
+        floor: { color: "--ds-map-deck", pattern: "planks", jointColor: "--ds-map-deck-joint" },
+        wall: { color: "--ds-map-deck-joint", pattern: "plain" },
+    },
+}
+
+const plain = (color: ColorToken): Surface => ({ color, pattern: "plain" })
+
+const box = ({ x, y, w, h }: Rect, bottom: number, height: number, surface: Surface): Box => ({
+    rect: { x, y, w, h },
+    bottom,
+    height,
+    ...surface,
+})
+
+const grow = ({ x, y, w, h }: Rect, by: number): Rect => ({ x: x - by, y: y - by, w: w + by * 2, h: h + by * 2 })
+
+const CLIMBER: readonly Box[] = [
+    box({ x: -6, y: -3, w: 5, h: 6 }, 0, 16, plain("--ds-map-wood-shade")), // 左足
+    box({ x: 1, y: -3, w: 5, h: 6 }, 0, 16, plain("--ds-map-wood-shade")), // 右足
+    box({ x: -7, y: -4.5, w: 14, h: 9 }, 15, 16, plain("--ds-link")), // 胴
+    box({ x: -6, y: -11, w: 12, h: 7 }, 16, 17, plain("--ds-accent")), // リュック
+    box({ x: -5.5, y: -5, w: 11, h: 10 }, 32, 10, plain("--ds-map-skin")), // 頭
+    box({ x: -6.5, y: -6, w: 13, h: 12 }, 40, 5, plain("--ds-prompt")), // 帽子
+    box({ x: -5, y: 5, w: 10, h: 4 }, 40, 1.5, plain("--ds-prompt")), // 帽子のつば
+]
+
+function walls({ floor, corridor, stairs }: FloorLayout, world: World): Box[] {
+    const { material } = findFloor(floor)
+    const { wall } = MATERIALS[material]
+    const boxes = world.walls.map(({ rect, isFarOuterWall }) =>
+        // 屋上は建物の縁だけなので、奥も高くしない
+        box(rect, 0, isFarOuterWall && material !== "deck" ? FAR_WALL_HEIGHT : WALL_HEIGHT, wall)
+    )
+    // 階段の横の仕切りは廊下の線で終わり、廊下側の壁との間の角が欠けるので埋める
+    const corners = world.walls
+        .filter(({ rect }) => rect.x + rect.w / 2 === stairs.x && rect.y + rect.h === corridor.y)
+        .map(({ rect }) => box({ x: rect.x, y: corridor.y - rect.w / 2, w: rect.w, h: rect.w }, 0, WALL_HEIGHT, wall))
+    return [...boxes, ...corners]
+}
+
+// 廊下の側から奥へ高くなる
+function steps({ floor, stairs }: FloorLayout): Box[] {
+    const { color, jointColor } = MATERIALS[findFloor(floor).material].floor
+    const colors = [color, jointColor]
+    const depth = stairs.h / STAIR_STEPS
+    return Array.from({ length: STAIR_STEPS }, (_, i) => {
+        const rect = {
+            x: stairs.x + STAIR_INSET,
+            y: stairs.y + depth * (STAIR_STEPS - 1 - i),
+            w: stairs.w - STAIR_INSET * 2,
+            h: depth,
+        }
+        return box(rect, 0, STEP_HEIGHT * (i + 1), plain(colors[i % colors.length]))
+    })
+}
+
+// 扉を厚み方向に貫く 1 つの箱にして内外から見えるようにする。外から見て右端に寄せる
+function handleRect({ x, y, w, h }: Rect): Rect {
+    const { size, inset, protrusion } = HANDLE
+    return w > h
+        ? { x: x + w - inset - size, y: y - protrusion, w: size, h: h + protrusion * 2 }
+        : { x: x - protrusion, y: y + inset, w: w + protrusion * 2, h: size }
+}
+
+function closedDoors({ ground, rooms }: FloorLayout): Box[] {
+    const doors = [
+        ...(ground ? [ground.entrance, ground.exit] : []),
+        ...rooms.flatMap(({ outsideDoor }) => (outsideDoor ? [outsideDoor] : [])),
+    ]
+    return doors.flatMap((door) => {
+        const leaf = grow(door, DOOR_MARGIN)
+        return [
+            box(leaf, 0, DOOR_HEIGHT, plain("--ds-map-wood-shade")),
+            box(handleRect(leaf), HANDLE.bottom, HANDLE.size, plain("--ds-accent")),
+        ]
+    })
+}
+
+function outdoors({ ground }: FloorLayout): Box[] {
+    if (!ground) return []
+    const bottom = -DECK_DROP - SLAB_THICKNESS
+    return [ground.deck, ground.entranceStep].map((rect) => box(rect, bottom, SLAB_THICKNESS, MATERIALS.deck.floor))
+}
+
+export function buildModel(layout: FloorLayout, world: World): Model {
+    const { building, corridor, rooms } = layout
+    const { floor } = MATERIALS[findFloor(layout.floor).material]
+    return {
+        boxes: [
+            box(building, -SLAB_THICKNESS, SLAB_THICKNESS, floor),
+            box(grow(building, FOUNDATION_MARGIN), -SLAB_THICKNESS - FOUNDATION_HEIGHT, FOUNDATION_HEIGHT, plain("--ds-map-slab")),
+            box(corridor, 0, CORRIDOR_RISE, plain("--ds-map-corridor")),
+            ...walls(layout, world),
+            ...steps(layout),
+            ...closedDoors(layout),
+            ...outdoors(layout),
+        ],
+        climber: CLIMBER.map((part) => ({ ...part, rect: { ...part.rect } })),
+        labels: rooms.map(({ name, door }) => ({ text: name, position: { x: door.x + door.w / 2, y: door.y + door.h / 2 } })),
+    }
+}
