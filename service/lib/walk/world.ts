@@ -106,7 +106,8 @@ export function move(world: World, from: Point, delta: Point): Point {
 }
 
 // move は角を回り込んで終点に着くことがあるので、見通しは直線上の点だけで確かめる
-function isClear(world: World, from: Point, to: Point): boolean {
+// 手が届くかの判定（props.ts）も同じ見通しを使うので公開する
+export function isClear(world: World, from: Point, to: Point): boolean {
     const delta = { x: to.x - from.x, y: to.y - from.y }
     const steps = stepsFor(delta)
     return Array.from({ length: steps }, (_, i) => (i + 1) / steps).every(
