@@ -266,6 +266,7 @@ describe("propInReach()", () => {
         ["the stairs within 30 of their corner", "2f", { x: 620, y: 252 }, "stairs"],
         ["nothing over 30 from a corner", "2f", { x: 618, y: 252 }, null],
         ["the closer one of the entrance and the stairs", "1f", { x: 741, y: 260 }, "entrance"],
+        ["the stairs even where the entrance has the closer stand", "1f", { x: 730, y: 250 }, "stairs"],
         ["the reception from behind", "1f", { x: 380, y: 430 }, "reception"],
         ["the bookshelf from its side", "3f", { x: 12, y: 335 }, "bookshelf"],
         ["nothing through the wall of the corridor", "1f", { x: 577, y: 219 }, null],
