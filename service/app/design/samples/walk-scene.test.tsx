@@ -91,23 +91,33 @@ describe("WalkScene sample", () => {
         expect(labels.map(({ textContent }) => textContent)).toEqual(names)
     })
 
-    it.each(FLOORS.map(({ label }) => label))("switches %s between the whole building and the walking distance", async (label) => {
+    const FRAMES = FLOORS.flatMap(({ label }) => [
+        { label, w: 695, h: 400 },
+        { label, w: 340, h: 400 },
+    ])
+    it.each(FRAMES)("switches $label in a $w x $h frame between the whole building and the walking distance", async ({ label, w, h }) => {
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(w)
+        vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(h)
         await toggle()
         await choose(label)
         await choose("全体")
         const { model, center, viewLength } = drawn()
         const origin = projectTopDown(center)
-        const reaches = model.boxes.flatMap(({ rect: { x, y, w, h }, bottom, height }) =>
-            [x, x + w].flatMap((cornerX) =>
-                [y, y + h].flatMap((cornerY) => {
-                    const flat = projectTopDown({ x: cornerX, y: cornerY })
+        const corners = model.boxes.flatMap(({ rect, bottom, height }) =>
+            [rect.x, rect.x + rect.w].flatMap((x) =>
+                [rect.y, rect.y + rect.h].flatMap((y) => {
+                    const flat = projectTopDown({ x, y })
                     // 高さは cos30° に縮んで上へ写る
-                    const lifted = [bottom, bottom + height].map((up) => flat.y - origin.y - up * Math.cos(Math.PI / 6))
-                    return [flat.x - origin.x, ...lifted].map(Math.abs)
+                    return [bottom, bottom + height].map((up) => ({
+                        across: Math.abs(flat.x - origin.x),
+                        down: Math.abs(flat.y - origin.y - up * Math.cos(Math.PI / 6)),
+                    }))
                 })
             )
         )
-        expect(Math.max(...reaches)).toBeLessThanOrEqual(viewLength / 2)
+        const unit = viewLength / Math.min(w, h)
+        expect(Math.max(...corners.map(({ across }) => across))).toBeLessThanOrEqual((w * unit) / 2)
+        expect(Math.max(...corners.map(({ down }) => down))).toBeLessThanOrEqual((h * unit) / 2)
 
         await choose("歩くときの近さ")
         expect(drawn()).toMatchObject({ viewLength: 350, center: drawn().start.position })
