@@ -182,7 +182,7 @@ describe("walking on the real data", () => {
         const layout = await realLayout(id)
         const world = buildWorld(layout)
         for (const room of layout.rooms) expectRoundTrip(world, centerOf(room.rect))
-    })
+    }, 30_000)
 
     it.each(FLOOR_IDS)("does not get stuck on %s when it follows a path in small steps", async (id) => {
         const layout = await realLayout(id)

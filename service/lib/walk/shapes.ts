@@ -72,8 +72,8 @@ function logs({ length, depth, part }: Frame): Box[] {
 function toolShelf(f: Frame): Box[] {
     const { length, depth, part } = f
     return [
-        // 棚板と端の面が重ならないように、少し長くする
-        part(-0.5, 0, length + 1, 3, 0, 46, "--ds-map-wood-shade"),
+        // 棚板と端や背の面が重ならないように、少し大きくする
+        part(-0.5, -0.5, length + 1, 3.5, 0, 46, "--ds-map-wood-shade"),
         ...[0, 20].flatMap((level, shelf) => [
             slab(f, level, 2.5, "--ds-map-wood-wall"),
             ...range(Math.floor(length / 17)).map((i) =>

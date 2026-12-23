@@ -22,7 +22,7 @@ import { createScene, WALK_VIEW_LENGTH, type SceneOptions, type WalkScene } from
 type Theme = "light" | "dark"
 type Paint = { style: string; font: string; text?: string; rect?: number[] }
 type Drawn = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>
-type Frame = { scene: THREE.Scene; camera: THREE.OrthographicCamera }
+type Frame = { scene: THREE.Scene; camera: THREE.Camera }
 
 const { FakeRenderer, renderers } = vi.hoisted(() => {
     class FakeRenderer {
@@ -38,7 +38,7 @@ const { FakeRenderer, renderers } = vi.hoisted(() => {
         constructor() {
             renderers.push(this)
         }
-        render(scene: THREE.Scene, camera: THREE.OrthographicCamera) {
+        render(scene: THREE.Scene, camera: THREE.Camera) {
             scene.updateMatrixWorld()
             camera.updateMatrixWorld()
             scene.traverse((object) => {
@@ -157,8 +157,8 @@ const furnishedOf = async (id: FloorId) => {
     const layout = layoutFloor(findFloor(id), entries)
     const props = buildProps(layout, entries)
     const furniture = buildFurniture(layout, props)
-    const items = { boxes: itemBoxes(props, furniture), propLabels: propLabels(props) }
-    return { furniture, options: await optionsOf(id, { model: buildModel(layout, buildWorld(layout), items) }) }
+    const items = { props, boxes: itemBoxes(props, furniture), propLabels: propLabels(props) }
+    return { layout, props, furniture, options: await optionsOf(id, { model: buildModel(layout, buildWorld(layout), items) }) }
 }
 
 function draw(options: SceneOptions) {
@@ -480,16 +480,23 @@ describe("walking", () => {
     type Pose = Parameters<WalkScene["show"]>[0]
     const HERE: Point = { x: 300, y: 260 }
     const AWAY: Point = { x: 100, y: 260 }
-    const setUpWalk = async (change: (model: Model) => Model = (model) => model) => {
-        const { options } = await furnishedOf("1f")
+    const setUpWalk = async (change: (model: Model) => Model = (model) => model, id: FloorId = "1f") => {
+        const { layout, props, options } = await furnishedOf(id)
         const frame = draw({ ...options, model: change(options.model), viewLength: WALK_VIEW_LENGTH, walking: true })
         const show = (pose: Partial<Pose> = {}) =>
-            frame.walk.show({ position: HERE, facing: { x: 1, y: 0 }, swing: 0, camera: HERE, mark: null, ...pose })
+            frame.walk.show({ position: HERE, facing: { x: 1, y: 0 }, swing: 0, camera: HERE, mark: null, eye: null, ...pose })
         const pickAt = (x: number, up: number, y: number) => {
-            const at = toScreen(frame.camera, new THREE.Vector3(x, up, y))
+            const at = toScreen(frame.renderer.frames.at(-1)!.camera, new THREE.Vector3(x, up, y))
             return frame.walk.pick(10 + 400 + at.x, 20 + 200 + at.y)
         }
-        return { ...frame, options, show, pickAt }
+        // from に立って target を画面の真ん中に見て、そこを押す
+        const pickFrom = (from: Point, [x, up, y]: number[]) => {
+            const flat = Math.hypot(x - from.x, y - from.y)
+            const facing = { x: (x - from.x) / flat, y: (y - from.y) / flat }
+            show({ position: from, camera: from, facing, eye: { height: 50, pitch: Math.atan2(up - 50, flat) } })
+            return frame.walk.pick(10 + 400, 20 + 200)
+        }
+        return { ...frame, layout, props, options, show, pickAt, pickFrom }
     }
     const isGhost = ({ material }: Drawn) => material.depthFunc === THREE.GreaterDepth
     const isLit = ({ material }: Drawn) => material instanceof THREE.MeshLambertMaterial
@@ -611,7 +618,7 @@ describe("walking", () => {
     it("picks the first surface, the props by their labels, and the ground outside", async () => {
         const { options, pickAt, show } = await setUpWalk()
         show()
-        const expectNear = (point: Point, x: number, y: number) => expect([point.x, point.y]).toEqual([expect.closeTo(x, 2), expect.closeTo(y, 2)])
+        const expectNear = (point: Point | null, x: number, y: number) => expect([point?.x, point?.y]).toEqual([expect.closeTo(x, 2), expect.closeTo(y, 2)])
         expectNear(pickAt(200, 7, 233), 200, 233) // 低い壁の廊下側の面
         expectNear(pickAt(345, 25, 115), 345, 115) // 机の上の、机の札にかからない所
         expectNear(pickAt(900, 0, 300), 900, 300)
@@ -626,6 +633,151 @@ describe("walking", () => {
         const bare = await setUpWalk((model) => ({ ...model, labels: [] }))
         bare.show({ position: { x: 5000, y: 5000 } })
         expect(picked).toEqual(targets.map(([x, up, y]) => bare.pickAt(x, up, y)))
+    })
+
+    const LEVEL = { height: 50, pitch: 0 }
+    const still = (scene: THREE.Scene) => partsOf(scene).fixed.filter(isLit)
+    const insideBoxes = ({ boxes, lowWalls, highWalls, ceiling }: Model) => [...boxes.filter((box) => !lowWalls.includes(box)), ...highWalls, ...ceiling]
+
+    it.each(FLOOR_IDS)("swaps the walls and the ceiling of %s with the view, sharing the rest, with at most 40 meshes", async (id) => {
+        const { scene, options: { model }, show } = await setUpWalk(undefined, id)
+        const above = still(scene)
+        show({ eye: LEVEL })
+        const inside = still(scene)
+        expect(drawnBoxes(inside)).toEqual(expectedBoxes(insideBoxes(model), "dark"))
+        expect(inside.length).toBeLessThanOrEqual(40)
+        show()
+        expect(drawnBoxes(still(scene))).toEqual(expectedBoxes(model.boxes, "dark"))
+        // 2 つの視点で使った mesh を合わせても、同じ箱は 1 つしか無い
+        const used = [...new Set([...above, ...inside, ...still(scene)])]
+        expect(drawnBoxes(used)).toEqual(expectedBoxes([...model.boxes, ...model.highWalls, ...model.ceiling], "dark"))
+    })
+
+    it("looks from the eye with 66 degrees, and 82 in a tall frame", async () => {
+        const { renderer, show } = await setUpWalk()
+        const seen = () => renderer.frames.at(-1)!.camera
+        // 縦の画角と、縦横比
+        const lensOf = ({ elements }: THREE.Matrix4) => [(Math.atan(1 / elements[5]) * 360) / Math.PI, elements[5] / elements[0]]
+        for (const facing of [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }]) {
+            show({ facing, eye: { height: 50.3, pitch: 0.2 } })
+            const right = new THREE.Vector3().setFromMatrixColumn(seen().matrixWorld, 0)
+            const expected = [facing.x * Math.cos(0.2), Math.sin(0.2), facing.y * Math.cos(0.2), -facing.y, 0, facing.x]
+            expect([...seen().getWorldDirection(new THREE.Vector3()), ...right]).toEqual(expected.map((value) => expect.closeTo(value, 6)))
+            expect([...seen().getWorldPosition(new THREE.Vector3())]).toEqual([HERE.x, 50.3, HERE.y])
+        }
+        expect(lensOf(seen().projectionMatrix)).toEqual([expect.closeTo(66, 3), expect.closeTo(2, 6)])
+        resize(300, 600)
+        expect(lensOf(seen().projectionMatrix)).toEqual([expect.closeTo(82, 3), expect.closeTo(0.5, 6)])
+        // 見えていない間に変わった大きさも、戻したときに合わせる
+        show()
+        for (const { height } of labelSizes(renderer.frames.at(-1)!)) expect(height).toBeCloseTo(22, 3)
+    })
+
+    it("hides the climber with its shadow and silhouette inside, and the mark behind the walls", async () => {
+        const { scene, show } = await setUpWalk()
+        const climber = () => {
+            const parts: THREE.Object3D[] = []
+            scene.traverseVisible((object) => void (object instanceof THREE.Mesh && object.parent !== scene && parts.push(object)))
+            return parts
+        }
+        show({ mark: AWAY })
+        const before = climber()
+        expect(before).toEqual(expect.arrayContaining([...solidClimber(scene), ...ghostsOf(scene), ...partsOf(scene).shadows]))
+        show({ mark: AWAY, eye: LEVEL })
+        expect([climber().length, marksOf(scene).map(({ material }) => material.depthTest)]).toEqual([0, [true]])
+        show({ mark: AWAY })
+        expect([climber(), marksOf(scene).map(({ material }) => material.depthTest)]).toEqual([before, [false]])
+    })
+
+    it("sizes the labels by the distance inside, behind what is in front of them, and puts them back", async () => {
+        const { scene, options: { model }, show } = await setUpWalk()
+        const { labels } = partsOf(scene)
+        const rooms = model.labels.length
+        const look = () => labels.map(({ position, scale, material: { opacity, depthTest } }) => ({ at: [...position], scale: [...scale], opacity, depthTest }))
+        const { x, y } = model.labels[0].position
+        show({ position: { x, y } }) // 札に重なって薄くなる所
+        const before = look()
+        expect(before.map(({ opacity }) => opacity)).toContain(0.25)
+        const heights: number[] = []
+        for (const from of [{ x, y: y + 10 }, HERE, { x: 30, y: 260 }]) {
+            show({ position: from, camera: from, eye: LEVEL })
+            labels.forEach(({ position, scale }, i) => {
+                heights.push(scale.y)
+                expect(scale.y).toBeCloseTo(Math.min(9, Math.max(1.2, position.distanceTo(new THREE.Vector3(from.x, 50, from.y)) * 0.04)), 6)
+                expect(scale.x / scale.y).toBeCloseTo(before[i].scale[0] / before[i].scale[1], 6)
+            })
+            // 部屋の札は壁に刺さるので、奥行きを比べない
+            expect(look().filter(({ opacity, depthTest }, i) => opacity !== 1 || depthTest !== i >= rooms)).toEqual([])
+        }
+        expect([Math.min(...heights), Math.max(...heights)]).toEqual([1.2, 9])
+        show({ position: { x, y } })
+        expect(look()).toEqual(before)
+    })
+
+    it.each(FLOOR_IDS)("shows the name of each room of %s in front of the wall over its door from both sides", async (id) => {
+        const { scene, layout, options: { model }, show } = await setUpWalk(undefined, id)
+        const names = partsOf(scene).labels.slice(0, model.labels.length)
+        layout.rooms.forEach(({ door, name }, i) => {
+            const center = { x: door.x + door.w / 2, y: door.y + door.h / 2 }
+            for (const side of [1, -1]) {
+                const from = { x: center.x, y: center.y + side * 25 }
+                show({ position: from, camera: from, eye: LEVEL })
+                expect([...names[i].position], name).toEqual([center.x, 75, expect.closeTo(center.y + side * 5, 0)])
+                const eye = new THREE.Vector3(from.x, 50, from.y)
+                const way = names[i].position.clone().sub(eye)
+                expect(new THREE.Raycaster(eye, way.clone().normalize(), 0, way.length()).intersectObjects(still(scene)), name).toEqual([])
+            }
+        })
+    })
+
+    it("shows the names of the rooms whole along the corridor, and hides them behind the walls", async () => {
+        const { scene, options: { model, start }, show } = await setUpWalk()
+        const names = partsOf(scene).labels.slice(0, model.labels.length)
+        const shown = (from: Point) => {
+            show({ position: from, camera: from, eye: LEVEL })
+            return names.map(({ visible }) => visible)
+        }
+        expect(shown(start.position)).toEqual(names.map(() => true))
+        // 部屋の中からは、その部屋の扉の上の札だけが見える
+        model.labels.forEach(({ position: { x, y } }, i) => {
+            const into = y < 260 ? -1 : 1
+            expect(shown({ x: x - 40, y: y + into * 60 }), model.labels[i].text).toEqual(names.map((_, other) => other === i))
+        })
+        show()
+        expect(names.map(({ visible }) => visible)).toEqual(names.map(() => true))
+    })
+
+    it("picks the walls, the floor and the labels in sight inside, but not the ceiling", async () => {
+        const { props, options: { model }, pickFrom } = await setUpWalk()
+        const expectPicked = (from: Point, target: number[]) =>
+            expect(pickFrom(from, target), `${target}`).toEqual({ x: expect.closeTo(target[0], 2), y: expect.closeTo(target[2], 2) })
+        expectPicked(HERE, [250, 40, 233]) // 低い壁より上
+        expectPicked(HERE, [330, 40, 287])
+        expectPicked(HERE, [320, 68, 233]) // 扉の上の壁
+        expectPicked(HERE, [220, 0.5, 240])
+        expect([pickFrom(HERE, [330, 88, 260]), pickFrom(HERE, [420, 85, 260])]).toEqual([null, null]) // 天井と梁
+        props.forEach(({ stand }, i) => {
+            const { position: { x, y }, altitude } = model.insidePropLabels[i]
+            expectPicked(stand, [x, altitude, y])
+        })
+        // 廊下から部屋の中の机の札を狙うと、間の壁を押したことになる
+        const { position, altitude } = model.insidePropLabels[props.findIndex(({ kind }) => kind === "desk")]
+        expect(pickFrom(HERE, [position.x, altitude, position.y])!.y).toBeCloseTo(233, 2)
+    })
+
+    it("picks nothing in the sky over the roof", async () => {
+        const { options: { start }, pickFrom } = await setUpWalk(undefined, "rf")
+        const { x, y } = start.position
+        expect([[x + 50, 150, y], [x, 60, y + 500]].map((target) => pickFrom(start.position, target))).toEqual([null, null])
+    })
+
+    it.each<[string, Partial<Pose>]>([["above", {}], ["inside", { eye: LEVEL }]])("releases both views when it is disposed %s", async (_, pose) => {
+        const { renderer, show, walk } = await setUpWalk()
+        show({ eye: LEVEL })
+        show(pose)
+        opened.delete(walk)
+        walk.dispose()
+        expect(renderer.live.size).toBe(0)
     })
 
     it("draws again when the lost context comes back, but not after dispose", async () => {

@@ -3,6 +3,7 @@
 
 import { findFloor, type FloorMaterial } from "../building/floors"
 import type { FloorLayout, Point, Rect } from "../building/layout"
+import type { Prop } from "./props"
 import type { World } from "./world"
 
 export type ColorToken = `--ds-${string}` // docs/design-system.md の色の表の名前
@@ -32,11 +33,20 @@ export interface Model {
     climber: Climber // 足元の中心が原点で、+y を向く
     labels: readonly Label[] // 部屋の札
     propLabels: readonly PropLabel[]
+    lowWalls: readonly Box[] // boxes のうち、一人称では描かないもの
+    highWalls: readonly Box[] // 一人称だけで描く壁
+    ceiling: readonly Box[] // 一人称だけで描く天井と梁。押しても何も起きない
+    insidePropLabels: readonly PropLabel[] // propLabels と同じ順
 }
 
 const FAR_WALL_HEIGHT = 66
 const WALL_HEIGHT = 14
 const DOOR_HEIGHT = 66
+const FULL_HEIGHT = 88 // 一人称の壁の高さ
+const CEILING_THICKNESS = 2
+const BEAM = { first: 60, every: 120, size: 6 }
+const INSIDE_ROOM_LABEL = { altitude: 75, away: 5 } // 扉の上の壁の面より少し手前
+const INSIDE_PROP_LABEL = { toStand: 0.3, maxAltitude: 70, fromStairsEdge: 10 }
 const STAIR_STEPS = 11
 const STEP_HEIGHT = 7
 // 段が両脇の壁の中に入ると、2 段目の上面が壁の上面と同じ高さで重なってちらつく
@@ -151,20 +161,60 @@ function outdoors({ ground }: FloorLayout): Box[] {
     return [ground.deck, ground.entranceStep].map((rect) => box(rect, bottom, SLAB_THICKNESS, MATERIALS.deck.floor))
 }
 
+// 屋上には天井も高い壁も無い
+function inside({ floor, building }: FloorLayout, world: World, low: readonly Box[]): Pick<Model, "lowWalls" | "highWalls" | "ceiling"> {
+    const { material } = findFloor(floor)
+    if (material === "deck") return { lowWalls: [], highWalls: [], ceiling: [] }
+    const { wall } = MATERIALS[material]
+    const beams = Array.from({ length: Math.ceil((building.w - BEAM.first) / BEAM.every) }, (_, i) => {
+        const rect = { x: building.x + BEAM.first + BEAM.every * i, y: building.y, w: BEAM.size, h: building.h }
+        return box(rect, FULL_HEIGHT - BEAM.size, BEAM.size, plain(wall.color))
+    })
+    return {
+        lowWalls: low,
+        highWalls: [
+            ...low.map(({ rect }) => box(rect, 0, FULL_HEIGHT, wall)),
+            ...world.doors.map((door) => box(door, DOOR_HEIGHT, FULL_HEIGHT - DOOR_HEIGHT, wall)),
+        ],
+        ceiling: [
+            box(building, FULL_HEIGHT, CEILING_THICKNESS, plain("jointColor" in wall ? wall.jointColor : wall.color)),
+            ...beams,
+        ],
+    }
+}
+
+// 一人称では、物に隠れないように立つ側へ寄せる
+function insidePropLabel(label: PropLabel, { kind, rect: { x, y, w, h }, stand }: Prop): PropLabel {
+    const { toStand, maxAltitude, fromStairsEdge } = INSIDE_PROP_LABEL
+    const center = { x: x + w / 2, y: y + h / 2 }
+    const position =
+        kind === "stairs"
+            ? { x: center.x, y: y + h - fromStairsEdge }
+            : { x: center.x + (stand.x - center.x) * toStand, y: center.y + (stand.y - center.y) * toStand }
+    return { text: label.text, position, altitude: Math.min(maxAltitude, label.altitude) }
+}
+
+// 一人称の部屋の札は、扉の上の壁の、目のある側に出す
+export function insideRoomLabel({ text, position: { x, y } }: Label, eye: Point): PropLabel {
+    const { altitude, away } = INSIDE_ROOM_LABEL
+    return { text, position: { x, y: eye.y < y ? y - away : y + away }, altitude }
+}
+
 // items は shapes.ts が作る調べる物と家具。model.ts から読むと循環するので、呼ぶ側が渡す
 export function buildModel(
     layout: FloorLayout,
     world: World,
-    items: Pick<Model, "boxes" | "propLabels"> = { boxes: [], propLabels: [] }
+    items: Pick<Model, "boxes" | "propLabels"> & { props: readonly Prop[] } = { props: [], boxes: [], propLabels: [] }
 ): Model {
     const { building, corridor, rooms } = layout
     const { floor } = MATERIALS[findFloor(layout.floor).material]
+    const low = walls(layout, world)
     return {
         boxes: [
             box(building, -SLAB_THICKNESS, SLAB_THICKNESS, floor),
             box(grow(building, FOUNDATION_MARGIN), -SLAB_THICKNESS - FOUNDATION_HEIGHT, FOUNDATION_HEIGHT, plain("--ds-map-slab")),
             box(corridor, 0, CORRIDOR_RISE, plain("--ds-map-corridor")),
-            ...walls(layout, world),
+            ...low,
             ...steps(layout),
             ...closedDoors(layout),
             ...outdoors(layout),
@@ -173,5 +223,7 @@ export function buildModel(
         climber: { legs: [copy(CLIMBER.legs[0]), copy(CLIMBER.legs[1])], body: CLIMBER.body.map(copy) },
         labels: rooms.map(({ name, door }) => ({ text: name, position: { x: door.x + door.w / 2, y: door.y + door.h / 2 } })),
         propLabels: items.propLabels,
+        ...inside(layout, world, low),
+        insidePropLabels: items.propLabels.map((label, i) => insidePropLabel(label, items.props[i])),
     }
 }

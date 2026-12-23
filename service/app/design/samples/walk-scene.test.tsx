@@ -147,6 +147,7 @@ describe("WalkScene sample", () => {
         // 部屋ごとに 1 つと階段。1F は机・本棚・額・受付・案内人の PC・入口の扉と階段
         expect(near.propLabels).toHaveLength(id === "1f" ? 7 : near.labels.length + 1)
         expect(near.propLabels.map(({ text }) => text)).toContain("階段")
+        expect(near.insidePropLabels).toHaveLength(near.propLabels.length)
         expect(near.labels).toEqual(whole.labels)
         // 敷物の色は家具だけが使う
         expect(whole.boxes.filter(({ color }) => color === "--ds-map-rug")).not.toEqual([])
@@ -257,9 +258,39 @@ describe("walking in the sample", () => {
         expect(live()?.textContent).toContain("階段")
     })
 
+    const view = () => buttons().find(({ textContent }) => textContent?.startsWith("視点: "))
+
+    it("switches the view of the same scene by a button that tells the view, with the way to walk in it", async () => {
+        await toggle()
+        await choose("歩くときの近さ")
+        const [scenes, above] = [createScene.mock.calls.length, stage().getAttribute("aria-label")]
+        expect(view()!.textContent).toBe("視点: 斜め上から")
+        await press(view()!)
+        await run(1)
+        expect([view()!.textContent, show.mock.lastCall![0].eye]).toEqual(["視点: 一人称", { height: 50, pitch: 0 }])
+        expect(stage().getAttribute("aria-label")).toContain("ドラッグ")
+        await press(view()!)
+        await run(1)
+        expect([view()!.textContent, show.mock.lastCall![0].eye, stage().getAttribute("aria-label")]).toEqual(["視点: 斜め上から", null, above])
+        expect(createScene).toHaveBeenCalledTimes(scenes)
+    })
+
+    it("tells the view that is drawn when the button is pressed while loading", async () => {
+        let finish = () => {}
+        load.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+        await act(async () => buttons()[0].click())
+        await act(async () => buttons().find(({ textContent }) => textContent === "歩くときの近さ")!.click())
+        await act(async () => view()!.click())
+        finish()
+        await settle()
+        await run(1)
+        expect(view()!.textContent).toBe(show.mock.lastCall?.[0].eye ? "視点: 一人称" : "視点: 斜め上から")
+    })
+
     it("keeps the whole building a still picture", async () => {
         await toggle()
         await choose("全体")
+        expect(view()).toBeUndefined()
         expect([stage().tabIndex, stage().getAttribute("aria-label"), live()]).toEqual([-1, null, null])
         expect(drawn().walking ?? false).toBe(false)
         expect(key("keydown", "ArrowLeft")).toBe(false)
