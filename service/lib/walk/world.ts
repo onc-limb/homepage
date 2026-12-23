@@ -58,7 +58,7 @@ function roomWalls({ rect, door, row }: RoomLayout, { building, corridor }: Floo
 function startOf({ ground, corridor, stairs }: FloorLayout): World["start"] {
     const y = corridor.y + corridor.h / 2
     if (ground) return { position: { x: ground.entrance.x - ENTRANCE_GAP, y }, facing: { x: -1, y: 0 } }
-    return { position: { x: stairs.x + stairs.w / 2, y }, facing: { x: 0, y: 1 } }
+    return { position: { x: stairs.x + stairs.w / 2, y }, facing: { x: -1, y: 0 } }
 }
 
 export function buildWorld(layout: FloorLayout, obstacles: readonly Rect[] = []): World {

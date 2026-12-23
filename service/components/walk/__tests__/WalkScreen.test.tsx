@@ -562,7 +562,7 @@ describe("stairs", () => {
             await climb(id)
             const { stand } = stairsOf(id)
             expect(drawn().model.labels, id).toEqual(labelsOf(id))
-            expect(drawn(), id).toMatchObject({ start: { position: stand, facing: { x: 0, y: 1 } }, center: stand })
+            expect(drawn(), id).toMatchObject({ start: { position: stand, facing: { x: -1, y: 0 } }, center: stand })
             expect([dialog(), document.activeElement, view().textContent], id).toEqual([null, stage(), name])
             expect([isBlocked(WORLDS.get(id)!, stand), propInReach(WORLDS.get(id)!, dataOf(id).props, stand)?.kind], id).toEqual([false, "stairs"])
             expect(examine()?.textContent, id).toBe("調べる（階段）")
