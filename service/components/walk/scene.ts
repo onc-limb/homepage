@@ -56,8 +56,8 @@ const AZIMUTH = Math.PI / 4
 const CAMERA_DISTANCE = 1000
 
 const HIP_HEIGHT = 16 // 脚の上端。ここを軸に振る
-// 影絵は、動かない箱より後、登山者より前に描くと、隠れた所だけに出る。札は最後
-const ORDER = { silhouette: 1, climber: 2, label: 3 }
+// 影絵と印は、動かない箱より後、登山者より前に描く。影絵は隠れた所だけに出る。札は最後
+const ORDER = { silhouette: 1, mark: 1, climber: 2, label: 3 }
 const MARK = { inner: 6, outer: 9, height: 3.6 } // 敷物の上面（3.2）より上
 const FADED_OPACITY = 0.25
 
@@ -145,7 +145,12 @@ function climberOf({ legs, body }: Model["climber"], painters: Painter[]) {
 
 // 家具や壁に隠れた部分だけが見える 1 色の形と、目的地の印
 function walkingParts(parts: readonly THREE.Mesh[], painters: Painter[]): THREE.Mesh {
-    const silhouette = new THREE.MeshBasicMaterial({ depthFunc: THREE.GreaterDepth, depthWrite: false })
+    const silhouette = new THREE.MeshBasicMaterial({
+        depthFunc: THREE.GreaterDepth,
+        depthWrite: false,
+        // 敷物に埋まる足の裏は、隠れた所とみなさない
+        clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 1, 0), -MARK.height)],
+    })
     for (const part of parts) {
         const ghost = new THREE.Mesh(part.geometry, silhouette)
         ghost.renderOrder = ORDER.silhouette
@@ -153,8 +158,9 @@ function walkingParts(parts: readonly THREE.Mesh[], painters: Painter[]): THREE.
     }
     const mark = new THREE.Mesh(
         new THREE.RingGeometry(MARK.inner, MARK.outer, 32).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial()
+        new THREE.MeshBasicMaterial({ depthTest: false }) // 家具の陰でも、どこへ向かうかが分かるようにする
     )
+    mark.renderOrder = ORDER.mark
     mark.visible = false
     painters.push((style) => {
         const accent = colorOf(style, "--ds-accent")
@@ -253,6 +259,7 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
 
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     renderer.setPixelRatio(pixelRatio)
+    renderer.localClippingEnabled = true
     renderer.domElement.style.display = "block"
     host.append(renderer.domElement)
 

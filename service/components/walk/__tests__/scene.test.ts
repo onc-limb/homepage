@@ -28,6 +28,7 @@ const { FakeRenderer, renderers } = vi.hoisted(() => {
     class FakeRenderer {
         domElement = document.createElement("canvas")
         frames: Frame[] = []
+        localClippingEnabled = false
         live = new Set<object>() // GPU に載ったまま捨てられていないもの
         setPixelRatio = vi.fn()
         setSize = vi.fn()
@@ -545,7 +546,7 @@ describe("walking", () => {
     })
 
     it("shows only the hidden part of the climber as a silhouette in one color", async () => {
-        const { scene, options, show } = await setUpWalk()
+        const { scene, options, renderer, show } = await setUpWalk()
         show()
         const ghosts = ghostsOf(scene)
         const silhouette = climberBoxes(options.model).map((box): Box => ({ ...box, pattern: "plain", color: "--ds-accent" }))
@@ -553,7 +554,11 @@ describe("walking", () => {
         for (const { material } of ghosts) {
             expect(material).toBeInstanceOf(THREE.MeshBasicMaterial)
             expect(material).toMatchObject({ depthTest: true, depthWrite: false })
+            // 敷物（上面 3.2）に埋まる足の裏は出さない
+            const [plane, ...others] = material.clippingPlanes!
+            expect([plane.distanceToPoint(new THREE.Vector3(0, 3.2, 0)) < 0, others]).toEqual([true, []])
         }
+        expect(renderer.localClippingEnabled).toBe(true)
         // three は、透ける物を透けない物の後に描き、その中では renderOrder の順に描く
         const orders = (objects: (Drawn | THREE.Sprite)[]) => objects.map(({ material, renderOrder }) => (material.transparent ? 1000 : 0) + renderOrder)
         const { fixed, labels } = partsOf(scene)
@@ -574,6 +579,9 @@ describe("walking", () => {
         const { x, y, z } = new THREE.Box3().setFromObject(mark).getCenter(new THREE.Vector3())
         expect([x, z]).toEqual([expect.closeTo(AWAY.x, 1), expect.closeTo(AWAY.y, 1)])
         expect(y).toBeGreaterThan(3.2)
+        // 家具の陰でも見え、登山者よりは後ろになる
+        expect(mark.material.depthTest).toBe(false)
+        expect(mark.renderOrder).toBeLessThan(Math.min(...solidClimber(scene).map(({ renderOrder }) => renderOrder)))
         expect(colorsOf(mark)).toEqual([colorIn("dark", "--ds-accent")])
         const position = mark.geometry.getAttribute("position")
         const radii = Array.from({ length: position.count }, (_, i) => {

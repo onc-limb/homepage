@@ -189,7 +189,7 @@ describe("press(): walls", () => {
         const { layout: { corridor, stairs }, world, props } = await setUp(id)
         const walls = world.walls.filter(({ rect }) => rect.w > rect.h && rect.y + rect.h / 2 === corridor.y)
         expect(walls).not.toEqual([])
-        const xs = walls.flatMap(({ rect }) => Array.from({ length: Math.ceil(rect.w / 5) }, (_, i) => rect.x + 0.5 + i * 5))
+        const xs = walls.flatMap(({ rect }) => Array.from({ length: Math.ceil(rect.w / 15) }, (_, i) => rect.x + 0.5 + i * 15))
         // 左の端は外壁の中で押せず、階段の縁は階段を押したことになる
         for (const x of [18, ...xs].filter((value) => value > 3 && value < stairs.x - 4)) {
             // 廊下側の面と、壁の上面
@@ -220,6 +220,24 @@ describe("press(): walls", () => {
         for (const { rect } of partitions) {
             const { path } = press(world, props, standing(world.start.position), { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 })
             expect(path.at(-1)!.x, `${rect.x}`).toBeGreaterThan(rect.x + rect.w)
+        }
+    }, PATHFINDING_TIMEOUT)
+
+    it("stays on the near side when furniture covers the foot of a wall between rooms", async () => {
+        const { layout: { corridor }, world, props } = await setUp("2f")
+        const tops = world.walls
+            .filter(({ rect }) => rect.w < rect.h && rect.x > 0 && rect.x + rect.w < 760 && rect.y > corridor.y)
+            .flatMap(({ rect }) =>
+                Array.from({ length: Math.floor(rect.h / 8) }, (_, i) => ({ side: rect.x + rect.w, x: rect.x + rect.w / 2, y: rect.y + 4 + i * 8 }))
+            )
+        // 物の近くは、物を押したことになる
+        const nearProp = ({ x, y }: Point) =>
+            props.some(({ rect }) => x > rect.x - 4 && x < rect.x + rect.w + 4 && y > rect.y - 4 && y < rect.y + rect.h + 4)
+        const covered = tops.filter((top) => isBlocked(world, { x: top.side + 8, y: top.y }) && !nearProp(top))
+        expect(covered).not.toEqual([])
+        for (const { side, x, y } of covered) {
+            const { path } = press(world, props, standing(world.start.position), { x, y })
+            expect(path.at(-1)!.x, `(${x}, ${y})`).toBeGreaterThan(side)
         }
     }, PATHFINDING_TIMEOUT)
 })

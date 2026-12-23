@@ -3,7 +3,7 @@
 
 import type { Point, Rect } from "../building/layout"
 import type { Prop } from "./props"
-import { findPath, move, type World } from "./world"
+import { findPath, isBlocked, move, type World } from "./world"
 
 export interface Walker {
     position: Point
@@ -23,6 +23,7 @@ const SWING = { length: 7, angle: 0.6 }
 const PROP_MARGIN = 4
 const FACE_TOLERANCE = 0.01
 const BODY_RADIUS = 8 // world.ts の当たりの半径
+const FOOT_SEARCH = { step: 4, limit: 80 }
 
 // 斜め上から見た画面の上下左右を、layout の向きにする
 const DIRECTIONS = [
@@ -102,16 +103,27 @@ const within = ({ x, y, w, h }: Rect, point: Point, margin: number): boolean =>
 
 // 押した面の足元。面そのものを目的地にすると、壁の向こう側の方が近いことがあるので、体の半径だけ手前にする。
 // 見えるのは +x と +y の面で、上面を押したときもどちらかにする
-function footOfWall({ x, y, w, h }: Rect, point: Point): Point {
+function footOfWall(world: World, { x, y, w, h }: Rect, point: Point): Point {
     const onSide = Math.abs(point.x - x - w) < FACE_TOLERANCE
     const onEnd = Math.abs(point.y - y - h) < FACE_TOLERANCE
-    return onSide || (w < h && !onEnd) ? { x: x + w + BODY_RADIUS, y: point.y } : { x: point.x, y: y + h + BODY_RADIUS }
+    const foot = (away: number, along: number): Point =>
+        onSide || (w < h && !onEnd)
+            ? { x: x + w + BODY_RADIUS + away, y: point.y + along }
+            : { x: point.x + along, y: y + h + BODY_RADIUS + away }
+    // 足元がふさがっているときは、壁の反対側へ回り込まないように、面から離れた空いている所にする。
+    // 横へずらすと別の部屋に入ることがあるので、正面に無いときだけにする
+    for (const along of [0, -BODY_RADIUS, BODY_RADIUS]) {
+        for (let away = 0; away <= FOOT_SEARCH.limit; away += FOOT_SEARCH.step) {
+            if (!isBlocked(world, foot(away, along))) return foot(away, along)
+        }
+    }
+    return foot(0, 0)
 }
 
 export function press(world: World, props: readonly Prop[], walker: Walker, point: Point): Walker {
     const prop = props.find(({ rect }) => within(rect, point, PROP_MARGIN))
     const wall = world.walls.find(({ rect }) => within(rect, point, FACE_TOLERANCE))
-    const to = prop ? prop.stand : wall ? footOfWall(wall.rect, point) : point
+    const to = prop ? prop.stand : wall ? footOfWall(world, wall.rect, point) : point
     const path = findPath(world, walker.position, to)
     const end = path.at(-1) ?? walker.position
     return { ...walker, path, goal: prop && same(end, prop.stand) ? prop : null }

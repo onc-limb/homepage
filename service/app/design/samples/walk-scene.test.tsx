@@ -229,6 +229,21 @@ describe("walking in the sample", () => {
         expect(position().y).toBeLessThan(259)
     })
 
+    it("stops at the furniture", async () => {
+        await toggle()
+        await choose("歩くときの近さ")
+        stage().focus()
+        key("keydown", "ArrowUp")
+        key("keydown", "ArrowLeft")
+        await run(110)
+        key("keyup", "ArrowUp")
+        key("keydown", "ArrowDown")
+        await run(60)
+        // 廊下の長椅子の前で止まる
+        expect(position().y).toBeGreaterThan(264.9)
+        expect(position().y).toBeLessThanOrEqual(268)
+    })
+
     it("tells in words the prop that was tapped once the climber is there", async () => {
         await toggle()
         await choose("歩くときの近さ")

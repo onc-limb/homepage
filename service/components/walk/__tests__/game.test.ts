@@ -239,6 +239,7 @@ describe("frames", () => {
         const drawn = scene.show.mock.calls.length
         run(1)
         expect(scene.show).toHaveBeenCalledTimes(drawn)
+        expect(frames.size).toBe(0)
     })
 })
 
