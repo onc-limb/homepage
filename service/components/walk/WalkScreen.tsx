@@ -33,6 +33,7 @@ const VIEWS: Record<View, { name: string; next: View; guide: string }> = {
 }
 const EXAMINE_GUIDE = "手の届く物は、Enter・スペース・E で調べます。"
 const OPEN_KEYS = ["Enter", "NumpadEnter", "Space", "KeyE"]
+const SCROLL_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"]
 
 export interface WalkFloor {
     layout: FloorLayout
@@ -87,6 +88,8 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
     const [cover, setCover] = useState<boolean | null>(null)
     const [arrival, setArrival] = useState("")
     const climb = useRef<(to: FloorId) => void>(null)
+    // floors が変わって作り直すときに、階段で移った先の階を floor より優先する
+    const standing = useRef<FloorId>(undefined)
 
     const examine = (prop: Prop | null) => {
         game.current?.setPaused(prop !== null)
@@ -120,7 +123,8 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
                     if (closed) return
                     const built = floors.map((data) => ({ ...data, world: worldOf(data) }))
                     const kept = readWalkSave(new Map(built.map(({ layout, world }) => [layout.floor, world])))
-                    const save = floor && kept?.floor !== floor ? null : kept
+                    const from = standing.current ?? floor
+                    const save = from && kept?.floor !== from ? null : kept
                     const dataOf = (id: FloorId) => built.find((candidate) => candidate.layout.floor === id)!
                     const open = (id: FloorId, start?: World["start"]) => {
                         const { layout, props, furniture, world } = dataOf(id)
@@ -129,6 +133,7 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
                             boxes: itemBoxes(props, furniture),
                             propLabels: propLabels(props),
                         })
+                        keep()
                         // 生きている scene を 1 つにする。作れなかったときに、片付けた game を残さない
                         created?.dispose()
                         game.current = null
@@ -145,7 +150,7 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
                             onReach: setReach,
                             onWalk: () => setGuided(false),
                         })
-                        shown = id
+                        shown = standing.current = id
                         wanted.current ??= save?.view ?? "above"
                         created.setView(wanted.current)
                         setView(wanted.current)
@@ -155,7 +160,7 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
                     // floors が変わって作り直したときに、前の覆いと知らせを残さない
                     setCover(null)
                     setArrival("")
-                    open(save?.floor ?? floor ?? ENTRANCE_FLOOR, save ?? undefined)
+                    open(save?.floor ?? from ?? ENTRANCE_FLOOR, save ?? undefined)
                     setGuided(!save)
                     setLoading(false)
 
@@ -223,7 +228,10 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
     }
     const openByKey = (event: KeyboardEvent) => {
         const modified = event.shiftKey || event.ctrlKey || event.altKey || event.metaKey
-        if (event.target !== event.currentTarget || !reach || opened || cover !== null || modified || event.repeat || !OPEN_KEYS.includes(event.code)) return
+        if (event.target !== event.currentTarget || modified) return
+        // 覆っているあいだは game が止まっているので、ページが動かないようにここで受ける
+        if (cover !== null && SCROLL_KEYS.includes(event.code)) event.preventDefault()
+        if (!reach || opened || cover !== null || event.repeat || !OPEN_KEYS.includes(event.code)) return
         event.preventDefault()
         examine(reach)
     }

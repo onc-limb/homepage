@@ -729,11 +729,43 @@ describe("stairs", () => {
         prepare()
         await mountTimed()
         await openStairs()
+        const at = position()
         createScene.mockImplementation(() => { throw new Error("no WebGL") })
         await leaveFor("2f")
         for (let i = 0; i < 4; i++) await wait(COVER_MS)
         expect([examine(), dialog(), await timersLeft()]).toEqual([undefined, null, 0])
         await leave()
         expect([onFail.mock.calls.length, scenes(), onFloor.mock.calls]).toEqual([1, [2, 1], [["1f"]]])
+        expect(readWalkSave(WORLDS)).toMatchObject({ floor: "1f", position: at })
+    })
+
+    it.each([
+        ["covers", 0],
+        ["fades", 1],
+    ])("stays on the floor it is on, without the cover, when new floors come while the cover %s", async (_, before) => {
+        await mountTimed({ floor: "1f" })
+        await openStairs()
+        await leaveFor("2f")
+        for (let i = 0; i < before; i++) await wait(COVER_MS)
+        const id = before ? "2f" : "1f"
+        await mount({ floor: "1f", floors: [...FLOOR_DATA] })
+        expect([isCovered(), told(), onFloor.mock.lastCall]).toEqual([false, [], [id]])
+        expect(drawn().model.labels).toEqual(labelsOf(id))
+        const at = position()
+        await tryToWalk("ArrowDown")
+        expect(position()).not.toEqual(at)
+    })
+
+    it("keeps the page from scrolling by the keys to walk while the cover is there", async () => {
+        await mountTimed()
+        await openStairs()
+        await leaveFor("2f")
+        const isTaken = async (code: string, init: KeyboardEventInit = {}) => {
+            const event = new KeyboardEvent("keydown", { code, bubbles: true, cancelable: true, ...init })
+            await act(async () => void stage().dispatchEvent(event))
+            return event.defaultPrevented
+        }
+        for (const code of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"]) expect(await isTaken(code), code).toBe(true)
+        expect([await isTaken("Tab"), await isTaken("ArrowLeft", { altKey: true })]).toEqual([false, false])
     })
 })
