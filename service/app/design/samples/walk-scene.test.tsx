@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { act, type ComponentProps } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -11,9 +11,13 @@ import { buildProps } from "@/lib/walk/props"
 import { itemBoxes } from "@/lib/walk/shapes"
 
 /**
- * /design の WalkScene の見本の contract tests. Reference: order.md AC-7, Issue #411 / AC-8, Issue #412 / AC-11, Issue #413
+ * /design の WalkScene の見本の contract tests. Reference: order.md AC-7, Issue #411 / AC-8, Issue #412 / AC-11, Issue #413 / AC-11, Issue #414
  * 描画（components/walk/scene）は丸ごと偽物にし、見本が渡す引数・片付け・失敗の扱いを確かめる。
  */
+
+vi.mock("next/link", () => ({
+    default: ({ children, ...props }: ComponentProps<"a">) => <a {...props}>{children}</a>,
+}))
 
 const dispose = vi.fn()
 const show = vi.fn<WalkScene["show"]>()
@@ -29,6 +33,7 @@ beforeEach(async () => {
     vi.resetAllMocks()
     createScene.mockImplementation(() => ({ dispose, show, pick }))
     frames.clear()
+    sessionStorage.clear()
     let id = 0
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => (frames.set(++id, callback), id))
     vi.stubGlobal("cancelAnimationFrame", (handle: number) => void frames.delete(handle))
@@ -196,6 +201,7 @@ describe("WalkScene sample", () => {
 describe("walking in the sample", () => {
     const stage = () => createScene.mock.lastCall![0]
     const live = () => container.querySelector('[aria-live="polite"]')
+    const statuses = () => Array.from(container.querySelectorAll('[role="status"]'), ({ textContent }) => textContent).join("")
     const position = () => show.mock.lastCall?.[0].position ?? drawn().start.position
     let now = 1000
     const run = (count: number) =>
@@ -245,17 +251,48 @@ describe("walking in the sample", () => {
         expect(position().y).toBeLessThanOrEqual(268)
     })
 
-    it("tells in words the prop that was tapped once the climber is there", async () => {
+    it("opens the window of the prop that was tapped once the climber is there", async () => {
         await toggle()
         await choose("歩くときの近さ")
-        expect(live()?.textContent).toBe("")
+        const heading = () => container.querySelector('[role="dialog"] :is(h2, h3)')?.textContent
+        expect(heading()).toBeUndefined()
         pick.mockReturnValue(drawn().model.propLabels.find(({ text }) => text === "階段")!.position)
         for (const type of ["pointerdown", "pointerup"]) {
             const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 50, clientY: 50 })
             stage().dispatchEvent(Object.assign(event, { pointerId: 1, isPrimary: true, pointerType: "touch" }))
         }
         await run(300)
-        expect(live()?.textContent).toContain("階段")
+        expect(heading()).toBe("階段")
+    })
+
+    it("starts from the chosen floor, also after a walk on another", async () => {
+        await toggle()
+        await choose("歩くときの近さ")
+        const first = drawn()
+        await choose(findFloor("2f").label)
+        expect(drawn().model.labels).not.toEqual(first.model.labels)
+        await choose(findFloor("1f").label)
+        expect(drawn().model.labels).toEqual(first.model.labels)
+        expect(createScene.mock.calls.length - dispose.mock.calls.length).toBe(1)
+    })
+
+    it("tells in a short message that the guidebook was asked for", async () => {
+        await toggle()
+        await choose("歩くときの近さ")
+        const before = statuses()
+        await choose("攻略本")
+        expect(statuses()).not.toBe(before)
+        expect(statuses()).toMatch(/\S/)
+    })
+
+    it("shows a short message and keeps the map when the walk cannot start", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {})
+        await toggle()
+        createScene.mockImplementation(() => { throw new Error("no WebGL") })
+        await choose("歩くときの近さ")
+        expect(statuses()).toMatch(/\S/)
+        expect(statuses()).not.toContain("開けています")
+        expect(map()).not.toBeNull()
     })
 
     const view = () => buttons().find(({ textContent }) => textContent?.startsWith("視点: "))
