@@ -188,7 +188,7 @@ describe("itemBoxes(): directions", () => {
 describe("the lodge with its props and furniture", () => {
     it.each(FLOOR_IDS)("never puts the tops of two colors at the same height in the same place on %s", async (id) => {
         const { layout, world, props, furniture } = await setUp(id)
-        const items = { boxes: itemBoxes(props, furniture), propLabels: propLabels(props) }
+        const items = { props, boxes: itemBoxes(props, furniture), propLabels: propLabels(props) }
         const { boxes } = buildModel(layout, world, items)
         expect(boxes).toHaveLength(buildModel(layout, world).boxes.length + items.boxes.length)
         const flickers = (a: Box, b: Box) =>

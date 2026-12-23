@@ -56,11 +56,11 @@ const key = (type: "keydown" | "keyup", code: string, init: KeyboardEventInit = 
     return event
 }
 // jsdom には PointerEvent が無い
-const pointer = (type: string, x: number, y: number, { pointerId = 1, isPrimary = true, button = 0 } = {}) => {
+const pointer = (type: string, x: number, y: number, { pointerId = 1, isPrimary = true, button = 0, target = host as EventTarget } = {}) => {
     const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button })
-    host.dispatchEvent(Object.assign(event, { pointerId, isPrimary, pointerType: "touch" }))
+    target.dispatchEvent(Object.assign(event, { pointerId, isPrimary, pointerType: "touch" }))
 }
-const tap = (point: Point) => {
+const tap = (point: Point | null) => {
     scene.pick.mockReturnValue(point)
     pointer("pointerdown", 100, 100)
     pointer("pointerup", 100, 100)
@@ -243,6 +243,135 @@ describe("frames", () => {
     })
 })
 
+describe("inside", () => {
+    const enter = () => {
+        start()
+        host.focus()
+        game!.setView("inside")
+        frame()
+    }
+    const outside = { target: document.body } // host の外で動かす
+    const angleOf = ({ x, y }: Point) => Math.atan2(y, x)
+
+    it("switches the view in place, dropping the way, the prop and the held keys", () => {
+        start()
+        host.focus()
+        tap(desk.rect)
+        run(0.5)
+        const before = shown()
+        expect([before.eye, host.style.touchAction === "none"]).toEqual([null, false])
+        game!.setView("inside")
+        run(20)
+        expect(shown()).toMatchObject({ position: before.position, facing: before.facing, mark: null, eye: { height: 50, pitch: 0 } })
+        expect([onArrive.mock.calls.length, host.style.touchAction]).toEqual([0, "none"])
+
+        key("keydown", "KeyW")
+        run(0.2)
+        const { position: moved, facing } = shown()
+        expect(moved).not.toEqual(before.position)
+        game!.setView("above")
+        run(2)
+        expect(shown()).toMatchObject({ position: moved, facing, eye: null })
+        expect([frames.size, host.style.touchAction === "none"]).toEqual([0, false])
+    })
+
+    it.each(["pointerup", "pointercancel"])("looks around by a drag, even outside, until %s, and levels when it comes back inside", (end) => {
+        enter()
+        pointer("pointerdown", 100, 100)
+        pointer("pointermove", 120, 100, outside)
+        frame()
+        const from = shown()
+        for (const type of ["pointerdown", "pointermove", "pointerup"]) pointer(type, 600, 600, { pointerId: 2, isPrimary: false })
+        pointer("pointermove", 220, 140, outside)
+        run(0.1)
+        // 左を向くと、角度は減る
+        expect(angleOf(shown().facing) - angleOf(from.facing)).toBeCloseTo(-0.5, 6)
+        expect(shown().eye!.pitch - from.eye!.pitch).toBeCloseTo(0.2, 6)
+        expect(frames.size).toBe(0) // 押したまま止まっている間も描かない
+        const last = shown()
+        pointer(end, 220, 140, outside)
+        pointer("pointermove", 400, 400)
+        run(1)
+        expect([shown(), last.position]).toEqual([last, world.start.position])
+        expect(scene.pick).not.toHaveBeenCalled()
+        game!.setView("above")
+        game!.setView("inside")
+        frame()
+        expect(shown().eye!.pitch).toBe(0)
+    })
+
+    it("takes a move of 8px as a tap, and walks to the pressed side of a wall", () => {
+        enter()
+        const { facing } = shown()
+        scene.pick.mockReturnValue({ x: 300, y: 287 })
+        pointer("pointerdown", 100, 100)
+        pointer("pointermove", 108, 100)
+        frame()
+        expect(shown().facing).toEqual(facing)
+        pointer("pointerup", 108, 100)
+        run(5)
+        expect(shown().position).toEqual({ x: 300, y: 279 })
+    })
+
+    it("does not walk when a drag comes back to where it started and ends on the host", () => {
+        enter()
+        pointer("pointerdown", 100, 100)
+        pointer("pointermove", 200, 100)
+        pointer("pointermove", 100, 100)
+        pointer("pointerup", 100, 100)
+        run(5)
+        expect(scene.pick).not.toHaveBeenCalled()
+        expect(position()).toEqual(world.start.position)
+    })
+
+    it.each<[string, () => EventTarget]>([
+        ["on the host", () => host],
+        ["outside", () => document.body],
+    ])("keeps looking where it was dragged on the way to a prop, and tells the prop once after it ends %s", (_, target) => {
+        enter()
+        tap(desk.rect)
+        run(0.2)
+        pointer("pointerdown", 100, 100)
+        pointer("pointermove", 300, 100)
+        frame()
+        const { facing } = shown()
+        run(20)
+        expect(shown()).toMatchObject({ position: desk.stand, facing })
+        expect([onArrive.mock.calls.length, frames.size]).toEqual([0, 0])
+        pointer("pointerup", 300, 100, { target: target() })
+        run(5)
+        expect(onArrive.mock.calls.map(([prop]) => prop.id)).toEqual([desk.id])
+    })
+
+    it("changes nothing when the ceiling or the sky is pressed on the way", () => {
+        enter()
+        tap(FLOOR)
+        run(0.2)
+        tap(null)
+        run(5)
+        expect(position()).toEqual(FLOOR)
+    })
+
+    it("sways the eye while walking, not when the motion is reduced, and stops drawing at rest", () => {
+        enter()
+        const heights = () => scene.show.mock.calls.map(([{ eye }]) => eye.height)
+        key("keydown", "KeyW")
+        frame()
+        expect(shown().eye!.height).toBeCloseTo(50 + Math.sin(130 / 60 / 7) * 0.6, 6)
+        run(1)
+        expect([Math.min(...heights()), Math.max(...heights())]).toEqual([expect.closeTo(49.4, 1), expect.closeTo(50.6, 1)])
+        expect(shown().camera).toEqual(position())
+        motion.matches = true
+        scene.show.mockClear()
+        run(1)
+        expect(new Set(heights())).toEqual(new Set([50]))
+        motion.matches = false
+        key("keyup", "KeyW")
+        run(1)
+        expect([shown().eye!.height, frames.size]).toEqual([50, 0])
+    })
+})
+
 describe("start and dispose", () => {
     it("draws a scene to walk in from the start of the floor", () => {
         start()
@@ -266,6 +395,29 @@ describe("start and dispose", () => {
         expect(scene.show).toHaveBeenCalledTimes(drawn)
         expect(scene.pick).toHaveBeenCalledTimes(1)
         expect(onArrive).not.toHaveBeenCalled()
+        game = undefined
+    })
+
+    it("does nothing after dispose while it looks around inside", () => {
+        start()
+        host.focus()
+        game!.setView("inside")
+        frame()
+        pointer("pointerdown", 100, 100)
+        pointer("pointermove", 200, 100)
+        expect(frames.size).toBe(1)
+        game!.dispose()
+        expect(frames.size).toBe(0)
+        const drawn = scene.show.mock.calls.length
+
+        pointer("pointermove", 300, 100, { target: window })
+        pointer("pointerup", 300, 100)
+        tap(FLOOR)
+        key("keydown", "KeyW")
+        expect(frames.size).toBe(0)
+        run(1)
+        expect(scene.show).toHaveBeenCalledTimes(drawn)
+        expect(scene.pick).not.toHaveBeenCalled()
         game = undefined
     })
 

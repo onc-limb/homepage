@@ -5,7 +5,7 @@ import * as THREE from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 
 import type { Point } from "@/lib/building/layout"
-import type { Box, ColorToken, Model, PropLabel } from "@/lib/walk/model"
+import { insideRoomLabel, type Box, type ColorToken, type Model, type PropLabel } from "@/lib/walk/model"
 import type { World } from "@/lib/walk/world"
 
 export const WALK_VIEW_LENGTH = 350 // RPG 表示で、画面の短い辺に入る長さ
@@ -24,11 +24,12 @@ export interface Pose {
     swing: number // 脚の角度
     camera: Point // 画面の中央に来る点
     mark: Point | null // 目的地
+    eye: { height: number; pitch: number } | null // 一人称の目。null は斜め上から
 }
 
 export interface WalkScene {
     show(pose: Pose): void
-    pick(clientX: number, clientY: number): Point
+    pick(clientX: number, clientY: number): Point | null
     dispose(): void
 }
 
@@ -54,6 +55,9 @@ const MAX_PIXEL_RATIO = 2
 const ELEVATION = Math.PI / 6
 const AZIMUTH = Math.PI / 4
 const CAMERA_DISTANCE = 1000
+const FIELD_OF_VIEW = { wide: 66, tall: 82 } // 一人称の縦の画角
+const EYE_RANGE = { near: 1, far: 1500 }
+const INSIDE_LABEL = { perDistance: 0.04, min: 1.2, max: 9 } // 一人称の札の高さ
 
 const HIP_HEIGHT = 16 // 脚の上端。ここを軸に振る
 // 影絵と印は、動かない箱より後、登山者より前に描く。影絵は隠れた所だけに出る。札は最後
@@ -144,7 +148,10 @@ function climberOf({ legs, body }: Model["climber"], painters: Painter[]) {
 }
 
 // 家具や壁に隠れた部分だけが見える 1 色の形と、目的地の印
-function walkingParts(parts: readonly THREE.Mesh[], painters: Painter[]): THREE.Mesh {
+function walkingParts(
+    parts: readonly THREE.Mesh[],
+    painters: Painter[]
+): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
     const silhouette = new THREE.MeshBasicMaterial({
         depthFunc: THREE.GreaterDepth,
         depthWrite: false,
@@ -176,7 +183,7 @@ function place(group: THREE.Group, { x, y }: Point, facing: Point) {
 }
 
 function labelSprite(
-    { text, position, altitude }: PropLabel,
+    text: string,
     colors: LabelColors,
     pixelRatio: number,
     painters: Painter[]
@@ -184,10 +191,9 @@ function labelSprite(
     const canvas = document.createElement("canvas")
     const texture = new THREE.CanvasTexture(canvas)
     texture.colorSpace = THREE.SRGBColorSpace
-    // 壁や扉に隠れないように、奥行きを比べずに最後に描く
+    // 斜め上からは壁や扉に隠れないように、奥行きを比べずに最後に描く
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }))
     sprite.renderOrder = ORDER.label
-    sprite.position.set(position.x, altitude, position.y)
     const label = { sprite, width: 0 }
     painters.push((style) => {
         const context = canvas.getContext("2d")!
@@ -236,13 +242,27 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
     painters.push((style) => background.set(colorOf(style, "--ds-bg")))
     const sun = new THREE.DirectionalLight(0xffffff, SUN_INTENSITY)
     sun.position.set(...SUN_DIRECTION)
+    // 札の場所は視点で変わる。inside は一人称で、from は立っている所
+    // 札の幅は painter が後で入れるので、写さずに同じ物へ足す
     const labels = [
         ...model.labels.map((label) =>
-            labelSprite({ ...label, altitude: LABEL_ALTITUDE }, ROOM_LABEL, pixelRatio, painters)
+            Object.assign(labelSprite(label.text, ROOM_LABEL, pixelRatio, painters), {
+                above: { ...label, altitude: LABEL_ALTITUDE },
+                inside: (from: Point) => insideRoomLabel(label, from),
+            })
         ),
-        ...model.propLabels.map((label) => labelSprite(label, PROP_LABEL, pixelRatio, painters)),
+        ...model.propLabels.map((label, i) =>
+            Object.assign(labelSprite(label.text, PROP_LABEL, pixelRatio, painters), {
+                above: label,
+                inside: (): PropLabel => model.insidePropLabels[i],
+            })
+        ),
     ]
-    const fixed = boxMeshes(model.boxes, painters)
+    // 視点で入れ替える箱は別の mesh にして、共通の箱は 1 つだけ持つ
+    const shared = boxMeshes(model.boxes.filter((box) => !model.lowWalls.includes(box)), painters)
+    const lowWalls = boxMeshes(model.lowWalls, painters)
+    const highWalls = walking ? boxMeshes(model.highWalls, painters) : []
+    const ceiling = walking ? boxMeshes(model.ceiling, painters) : []
     const climber = climberOf(model.climber, painters)
     place(climber.group, start.position, start.facing)
     const mark = walking ? walkingParts(climber.parts, painters) : null
@@ -250,12 +270,17 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
     scene.add(
         new THREE.AmbientLight(0xffffff, AMBIENT_INTENSITY),
         sun,
-        ...fixed,
+        ...shared,
+        ...lowWalls,
         climber.group,
         ...labels.map(({ sprite }) => sprite)
     )
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, CAMERA_DISTANCE * 2)
     lookFrom(camera, center)
+    const eyeCamera = new THREE.PerspectiveCamera(FIELD_OF_VIEW.wide, 1, EYE_RANGE.near, EYE_RANGE.far)
+    eyeCamera.rotation.order = "YXZ" // 左右を向いてから上下を向く
+    let inside = false
+    let standing = start.position
 
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     renderer.setPixelRatio(pixelRatio)
@@ -291,10 +316,31 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
             camera.top = (height * unit) / 2
             camera.bottom = -camera.top
             camera.updateProjectionMatrix()
+            eyeCamera.fov = width < height ? FIELD_OF_VIEW.tall : FIELD_OF_VIEW.wide
+            eyeCamera.aspect = width / height
+            eyeCamera.updateProjectionMatrix()
         }
-        for (const { sprite, width } of labels) sprite.scale.set(width * unit, LABEL_HEIGHT * unit, 1)
-        if (walking) fade(unit)
-        renderer.render(scene, camera)
+        for (const { sprite, width, above, inside: within } of labels) {
+            const { position, altitude } = inside ? within(standing) : above
+            sprite.position.set(position.x, altitude, position.y)
+            const { perDistance, min, max } = INSIDE_LABEL
+            const tall = () => THREE.MathUtils.clamp(eyeCamera.position.distanceTo(sprite.position) * perDistance, min, max)
+            const per = inside ? tall() / LABEL_HEIGHT : unit // 札の 1px あたりの長さ
+            sprite.scale.set(width * per, LABEL_HEIGHT * per, 1)
+            if (inside) sprite.material.opacity = 1
+        }
+        if (walking && !inside) fade(unit)
+        renderer.render(scene, inside ? eyeCamera : camera)
+    }
+    const changeView = () => {
+        const above = lowWalls
+        const within = [...highWalls, ...ceiling]
+        for (const mesh of inside ? above : within) scene.remove(mesh)
+        for (const mesh of inside ? within : above) scene.add(mesh)
+        climber.group.visible = !inside
+        // 一人称では、札と印を壁の向こうに透けさせない
+        if (mark) mark.material.depthTest = inside
+        for (const { sprite } of labels) sprite.material.depthTest = inside
     }
     const repaint = () => {
         const style = getComputedStyle(host)
@@ -302,6 +348,8 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
         draw()
     }
     const release = () => {
+        // 外してある mesh も片付ける
+        for (const mesh of [...lowWalls, ...highWalls, ...ceiling]) scene.add(mesh)
         scene.traverse((object) => {
             if (!(object instanceof THREE.Mesh || object instanceof THREE.Sprite)) return
             // Sprite の geometry は three が全体で共有する
@@ -341,9 +389,35 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
     const raycaster = new THREE.Raycaster()
     const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
     const propSprites = labels.slice(model.labels.length).map(({ sprite }) => sprite)
+    // 一人称は、描いている物を手前から順に調べる。壁の向こうの札は押せない
+    const pickInside = (): THREE.Vector3 | null => {
+        const [hit] = raycaster.intersectObjects([...propSprites, ...shared, ...highWalls, ...ceiling], false)
+        if (hit) {
+            if ((ceiling as THREE.Object3D[]).includes(hit.object)) return null
+            return (propSprites as THREE.Object3D[]).includes(hit.object) ? hit.object.position : hit.point
+        }
+        const floor = raycaster.ray.intersectPlane(ground, new THREE.Vector3())
+        // 水平に近い視線が遠くで床と交わる点は、空とみなす
+        return floor && floor.distanceTo(raycaster.ray.origin) <= EYE_RANGE.far ? floor : null
+    }
+    const pickAbove = (): THREE.Vector3 => {
+        // 札は最後に描くので、箱より先に調べる。部屋の札・登山者・印は調べないので通り抜ける
+        const [label] = raycaster.intersectObjects(propSprites, false)
+        const hit = label ? label.object.position : raycaster.intersectObjects([...shared, ...lowWalls], false)[0]?.point
+        return hit ?? raycaster.ray.intersectPlane(ground, new THREE.Vector3())!
+    }
 
     return {
-        show({ position, facing, swing, camera: center, mark: destination }) {
+        show({ position, facing, swing, camera: center, mark: destination, eye }) {
+            standing = position
+            if (eye) {
+                eyeCamera.position.set(position.x, eye.height, position.y)
+                eyeCamera.rotation.set(eye.pitch, Math.atan2(-facing.x, -facing.y), 0) // カメラは -z を向く
+            }
+            if (inside !== (eye !== null)) {
+                inside = eye !== null
+                changeView()
+            }
             place(climber.group, position, facing)
             climber.limbs.forEach((limb, i) => (limb.rotation.x = i === 0 ? swing : -swing))
             lookFrom(camera, center)
@@ -358,12 +432,10 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
             const at = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2)
             scene.updateMatrixWorld()
             camera.updateMatrixWorld()
-            raycaster.setFromCamera(at, camera)
-            // 札は最後に描くので、箱より先に調べる。部屋の札・登山者・印は調べないので通り抜ける
-            const [label] = raycaster.intersectObjects(propSprites, false)
-            const hit = label ? label.object.position : raycaster.intersectObjects(fixed, false)[0]?.point
-            const point = hit ?? raycaster.ray.intersectPlane(ground, new THREE.Vector3())!
-            return { x: point.x, y: point.z }
+            eyeCamera.updateMatrixWorld()
+            raycaster.setFromCamera(at, inside ? eyeCamera : camera)
+            const point = inside ? pickInside() : pickAbove()
+            return point && { x: point.x, y: point.z }
         },
         dispose() {
             resizeObserver.disconnect()

@@ -4,6 +4,10 @@ import { getEntries } from "@/lib/building/entries"
 import { FLOORS, findFloor, type FloorId } from "@/lib/building/floors"
 import { layoutFloor, type FloorLayout, type Point, type Rect } from "@/lib/building/layout"
 import { buildModel, type Box, type Model } from "@/lib/walk/model"
+import { press } from "@/lib/walk/motion"
+import { buildFurniture } from "@/lib/walk/furniture"
+import { buildProps } from "@/lib/walk/props"
+import { itemBoxes, propLabels } from "@/lib/walk/shapes"
 import { buildWorld } from "@/lib/walk/world"
 
 /**
@@ -274,6 +278,70 @@ describe("climber and labels", () => {
     it.each(FLOOR_IDS)("puts the name of each room of %s at the middle of its door", async (id) => {
         const { layout, model } = await setUp(id)
         expect(model.labels).toEqual(layout.rooms.map(({ name, door }) => ({ text: name, position: centerOf(door) })))
+    })
+})
+
+describe("inside", () => {
+    // 物と家具も置いた階
+    const setUpInside = async (id: FloorId) => {
+        const entries = (await getEntries()).filter((entry) => entry.floor === id)
+        const { layout, world } = await setUp(id)
+        const props = buildProps(layout, entries)
+        const boxes = itemBoxes(props, buildFurniture(layout, props))
+        const model = buildModel(layout, world, { props, boxes, propLabels: propLabels(props) })
+        const added = [...model.highWalls, ...model.ceiling]
+        return { layout, world, props, model, added, inside: [...model.boxes.filter((box) => !model.lowWalls.includes(box)), ...added] }
+    }
+
+    it.each(["b1", "1f", "2f", "3f"] as const)("stands every wall of %s up to 88, over the doors too, under a ceiling with beams", async (id) => {
+        const { layout, world, model, inside } = await setUpInside(id)
+        const { wall } = SURFACES[id]
+        for (const { rect } of world.walls) expect(onlyBoxAt(inside, rect)).toMatchObject({ ...wall, bottom: 0, height: 88 })
+        for (const door of world.doors) expect(onlyBoxAt(inside, door)).toMatchObject({ ...wall, bottom: 66, height: 22 })
+        expect(world.doors).toHaveLength(layout.rooms.length)
+        expect(inside.filter((box) => box.pattern === "logs" && topOf(box) < 88)).toEqual([])
+
+        const [beams, others] = [true, false].map((thin) => model.ceiling.filter(({ rect }) => (rect.w === 6) === thin))
+        expect(beams.map(({ rect, bottom, height }) => [rect.x, bottom, height])).toEqual([60, 180, 300, 420, 540, 660].map((x) => [x, 82, 6]))
+        expect(others).toEqual([expect.objectContaining({ rect: layout.building, bottom: 88, height: 2 })])
+        const colors: string[] = "jointColor" in wall ? [wall.color, wall.jointColor] : []
+        expect(model.ceiling.filter(({ color }) => !colors.includes(color))).toEqual([])
+    })
+
+    it("leaves the roof as it is, without a ceiling or high walls", async () => {
+        const { model, inside } = await setUpInside("rf")
+        expect(inside).toEqual(model.boxes)
+    })
+
+    it.each(FLOOR_IDS)("never puts two colors in the same plane on %s", async (id) => {
+        const { layout, inside, added } = await setUpInside(id)
+        const { x, y, w, h } = layout.building
+        const hidden = [[x, x + w], [y, y + h], [0]] // 外壁の中と、床に付いた底は見えない
+        const spans = ({ rect, bottom, height }: Box) => [[rect.x, rect.x + rect.w], [rect.y, rect.y + rect.h], [bottom, bottom + height]]
+        const isCoplanar = (a: Box, b: Box) => {
+            const [one, other] = [spans(a), spans(b)]
+            const crosses = one.map(([from, to], i) => from < other[i][1] - EPSILON && other[i][0] < to - EPSILON)
+            // 同じ側を向く面が同じ位置にあり、残りの 2 つの向きで重なる
+            return one.some((span, i) =>
+                span.some((at, side) => !hidden[i].includes(at) && Math.abs(at - other[i][side]) < EPSILON) && crosses.every((cross, j) => cross || j === i)
+            )
+        }
+        const flickers = added.flatMap((a) => inside.filter((b) => a.color !== b.color && isCoplanar(a, b)).map((b) => [a, b]))
+        expect(flickers).toEqual([])
+    })
+
+    it.each(FLOOR_IDS)("brings the labels of the props of %s to the side to stand on, where a press means the prop", async (id) => {
+        const { world, props, model } = await setUpInside(id)
+        expect(model.insidePropLabels).toHaveLength(props.length)
+        props.forEach((prop, i) => {
+            const { text, position, altitude } = model.insidePropLabels[i]
+            const { x, y } = centerOf(prop.rect)
+            const at = prop.kind === "stairs" ? [x, prop.rect.y + prop.rect.h - 10] : [x + (prop.stand.x - x) * 0.3, y + (prop.stand.y - y) * 0.3]
+            expect([text, altitude], prop.id).toEqual([model.propLabels[i].text, Math.min(70, model.propLabels[i].altitude)])
+            expect([position.x, position.y], prop.id).toEqual(at.map((value) => expect.closeTo(value, 6)))
+            const there = { position: prop.stand, facing: { x: 0, y: 1 }, path: [], goal: null, walked: 0, pitch: 0 }
+            expect(press(world, props, there, position, "inside").goal?.id).toBe(prop.id)
+        })
     })
 })
 

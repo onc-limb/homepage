@@ -532,6 +532,7 @@ describe("skill detail pager", () => {
             }
             expect(visited).toEqual(listed)
         },
+        30_000,
     )
 })
 

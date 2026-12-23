@@ -17,7 +17,7 @@ export interface World {
 }
 
 const WALL_THICKNESS = 6
-const CHARACTER_RADIUS = 8
+export const CHARACTER_RADIUS = 8
 const COLLISION_STEP = 3
 const PATH_CELL = 8
 // 閉じた入口の扉は手前に立つので、近いと登山者が隠れる

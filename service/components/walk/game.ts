@@ -3,7 +3,7 @@
 import { PREFERS_REDUCED_MOTION_QUERY } from "@/components/ds/motion-styles"
 import type { Point } from "@/lib/building/layout"
 import type { Model } from "@/lib/walk/model"
-import { cancel, follow, isMoveKey, press, step, swingOf, type Walker } from "@/lib/walk/motion"
+import { bobOf, cancel, EYE_HEIGHT, follow, isMoveKey, look, press, step, swingOf, type View, type Walker } from "@/lib/walk/motion"
 import type { Prop } from "@/lib/walk/props"
 import type { World } from "@/lib/walk/world"
 
@@ -24,28 +24,32 @@ const TAP_SLOP = 8 // 画面の px。これより動いたら押したことに�
 export function createGame(host: HTMLElement, { world, props, model, viewLength, onArrive }: GameOptions) {
     const { position, facing } = world.start
     const scene = createScene(host, { model, start: world.start, center: position, viewLength, walking: true })
-    let walker: Walker = { position, facing, path: [], goal: null, walked: 0 }
+    let walker: Walker = { position, facing, path: [], goal: null, walked: 0, pitch: 0 }
+    let view: View = "above"
     let camera = position
-    let pressed: { id: number; at: Point } | null = null
+    let pressed: { id: number; at: Point; last: Point; looking: boolean } | null = null
     let handle: number | null = null
     let last: number | null = null
-    let drawn = JSON.stringify({ position, facing, swing: 0, camera, mark: null } satisfies Pose)
+    let drawn = JSON.stringify({ position, facing, swing: 0, camera, mark: null, eye: null } satisfies Pose)
     const keys = new Set<string>()
 
     const tick = (now: number) => {
         handle = null
         const seconds = last === null ? FIRST_SECONDS : (now - last) / 1000
         last = now
-        const result = step(world, walker, keys, seconds)
+        const looking = pressed?.looking ?? false
+        const result = step(world, walker, keys, seconds, view, looking)
         walker = result.walker
         const reduced = window.matchMedia(PREFERS_REDUCED_MOTION_QUERY).matches
-        camera = reduced ? walker.position : follow(camera, walker.position, seconds)
+        const inside = view === "inside"
+        camera = reduced || inside ? walker.position : follow(camera, walker.position, seconds)
         const pose: Pose = {
             position: walker.position,
             facing: walker.facing,
             swing: swingOf(walker),
             camera,
             mark: walker.path.at(-1) ?? null,
+            eye: inside ? { height: EYE_HEIGHT + (reduced ? 0 : bobOf(walker)), pitch: walker.pitch } : null,
         }
         const next = JSON.stringify(pose)
         const changed = next !== drawn
@@ -53,7 +57,7 @@ export function createGame(host: HTMLElement, { world, props, model, viewLength,
             drawn = next
             scene.show(pose)
         }
-        if (changed || keys.size > 0 || walker.path.length > 0 || walker.goal) request()
+        if (changed || keys.size > 0 || walker.path.length > 0 || (walker.goal && !looking)) request()
         else last = null
         // 知らせた先で dispose されてもよいように、最後に呼ぶ
         if (result.arrived) onArrive(result.arrived)
@@ -87,27 +91,56 @@ export function createGame(host: HTMLElement, { world, props, model, viewLength,
 
     listen<PointerEvent>(host, "pointerdown", ({ isPrimary, button, pointerId, clientX, clientY }) => {
         if (!isPrimary) return
-        pressed = button === 0 ? { id: pointerId, at: { x: clientX, y: clientY } } : null
+        const at = { x: clientX, y: clientY }
+        pressed = button === 0 ? { id: pointerId, at, last: at, looking: false } : null
         if (pressed) host.focus({ preventScroll: true })
     })
     // host の外へ出てから戻る動きも数える
     listen<PointerEvent>(window, "pointermove", (event) => {
-        if (pressed?.id === event.pointerId && travelled(pressed.at, event) > TAP_SLOP) pressed = null
-    })
-    listen<PointerEvent>(host, "pointercancel", ({ pointerId }) => {
-        if (pressed?.id === pointerId) pressed = null
+        if (pressed?.id !== event.pointerId) return
+        if (!pressed.looking && travelled(pressed.at, event) <= TAP_SLOP) return
+        if (view === "above") {
+            pressed = null
+            return
+        }
+        walker = look(walker, event.clientX - pressed.last.x, event.clientY - pressed.last.y)
+        pressed.last = { x: event.clientX, y: event.clientY }
+        pressed.looking = true
+        request()
     })
     listen<PointerEvent>(host, "pointerup", (event) => {
-        if (!pressed || pressed.id !== event.pointerId) return
+        if (!pressed || pressed.id !== event.pointerId || pressed.looking) return
         const tapped = event.button === 0 && travelled(pressed.at, event) <= TAP_SLOP
         pressed = null
         if (!tapped) return
-        walker = press(world, props, walker, scene.pick(event.clientX, event.clientY))
+        const point = scene.pick(event.clientX, event.clientY)
+        if (!point) return
+        walker = press(world, props, walker, point, view)
         request()
     })
+    // 見回しは host の外で離しても終える
+    const lift = ({ pointerId }: PointerEvent) => {
+        if (pressed?.id !== pointerId) return
+        // 見回している間に待たせた向き直りと知らせを再開する
+        if (pressed.looking) request()
+        pressed = null
+    }
+    listen(window, "pointerup", lift)
+    listen(window, "pointercancel", lift)
 
     return {
+        setView(next: View) {
+            if (next === view) return
+            view = next
+            release()
+            pressed = null
+            walker = { ...cancel(walker), pitch: 0 }
+            // タッチで見回すときに、画面がスクロールしないようにする
+            host.style.touchAction = view === "inside" ? "none" : ""
+            request()
+        },
         dispose() {
+            host.style.touchAction = ""
             listeners.abort()
             if (handle !== null) cancelAnimationFrame(handle)
             scene.dispose()

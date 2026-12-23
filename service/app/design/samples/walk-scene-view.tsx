@@ -9,6 +9,7 @@ import { ENTRANCE_FLOOR, findFloor, type FloorId } from "@/lib/building/floors"
 import type { FloorLayout } from "@/lib/building/layout"
 import type { Furniture } from "@/lib/walk/furniture"
 import { buildModel } from "@/lib/walk/model"
+import type { View } from "@/lib/walk/motion"
 import type { Prop } from "@/lib/walk/props"
 import { itemBoxes, propLabels } from "@/lib/walk/shapes"
 import { buildWorld } from "@/lib/walk/world"
@@ -21,6 +22,19 @@ const DISTANCES = [
     { near: true, name: "歩くときの近さ" },
 ]
 
+const VIEWS: Record<View, { name: string; next: View; guide: string }> = {
+    above: {
+        name: "斜め上から",
+        next: "inside",
+        guide: "山荘を歩く。矢印キーか W・A・S・D で歩き、床や物を押すとそこまで歩きます。",
+    },
+    inside: {
+        name: "一人称",
+        next: "above",
+        guide: "山荘を歩く。↑・↓ か W・S で前後へ、A・D で左右へ歩き、←・→ で向きを変えます。ドラッグで見回し、床や物を押すとそこまで歩きます。",
+    },
+}
+
 interface SceneFloor {
     layout: FloorLayout
     props: readonly Prop[]
@@ -31,6 +45,10 @@ function SceneFrame({ floor: { layout, props, furniture }, near }: { floor: Scen
     const host = useRef<HTMLDivElement>(null)
     const [failed, setFailed] = useState(false)
     const [arrived, setArrived] = useState("")
+    const [view, setView] = useState<View>("above")
+    // 読み込みの間に押されても、作った game に今の視点が伝わるようにする
+    const wanted = useRef<View>("above")
+    const walker = useRef<{ setView(view: View): void }>(null)
 
     useEffect(() => {
         let closed = false
@@ -45,24 +63,29 @@ function SceneFrame({ floor: { layout, props, furniture }, near }: { floor: Scen
                     const { building } = layout
                     const frame = host.current!
                     const model = buildModel(layout, world, {
+                        props,
                         boxes: itemBoxes(props, furniture),
                         // 「全体」では札が重なるので、部屋の札だけにする
                         propLabels: near ? propLabels(props) : [],
                     })
-                    scene = game
-                        ? game.createGame(frame, {
-                              world,
-                              props,
-                              model,
-                              viewLength: WALK_VIEW_LENGTH,
-                              onArrive: ({ name }) => setArrived(name),
-                          })
-                        : createScene(frame, {
-                              model,
-                              start: world.start,
-                              center: { x: building.w / 2, y: building.h / 2 },
-                              viewLength: wholeViewLength(frame),
-                          })
+                    if (!game) {
+                        scene = createScene(frame, {
+                            model,
+                            start: world.start,
+                            center: { x: building.w / 2, y: building.h / 2 },
+                            viewLength: wholeViewLength(frame),
+                        })
+                        return
+                    }
+                    const created = game.createGame(frame, {
+                        world,
+                        props,
+                        model,
+                        viewLength: WALK_VIEW_LENGTH,
+                        onArrive: ({ name }) => setArrived(name),
+                    })
+                    created.setView(wanted.current)
+                    scene = walker.current = created
                 })
                 .catch((error: unknown) => {
                     console.error(error)
@@ -71,6 +94,7 @@ function SceneFrame({ floor: { layout, props, furniture }, near }: { floor: Scen
         }
         return () => {
             closed = true
+            walker.current = null
             scene?.dispose()
         }
     }, [layout, props, furniture, near])
@@ -86,11 +110,17 @@ function SceneFrame({ floor: { layout, props, furniture }, near }: { floor: Scen
         ? {
               tabIndex: 0,
               role: "application",
-              "aria-label": "山荘を歩く。矢印キーか W・A・S・D で歩き、床や物を押すとそこまで歩きます。",
+              "aria-label": VIEWS[view].guide,
           }
         : {}
+    const changeView = () => {
+        wanted.current = VIEWS[view].next
+        setView(wanted.current)
+        walker.current?.setView(wanted.current)
+    }
     return (
         <>
+            {near ? <DoorButton onClick={changeView}>{`視点: ${VIEWS[view].name}`}</DoorButton> : null}
             <div
                 ref={host}
                 {...walking}
