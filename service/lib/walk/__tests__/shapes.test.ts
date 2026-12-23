@@ -83,11 +83,14 @@ const spanning = (rect: Rect, boxes: Box[], facing: Facing): Box[] =>
     boxes.filter((box) => lengthOf(box.rect, facing) >= lengthOf(rect, facing) - EPSILON)
 const sideOfStand = ({ rect, stand }: Prop): Facing => FACINGS.find((side) => gapAt(rect, { ...stand, w: 0, h: 0 }, side) < 0)!
 
-// 背は、端から端まで続く箱のうち一番背の高いもの
+// 背は、端から端まで続く箱のうち一番背の高いもの。同じ高さの脇板を背と取り違えないように、全部を調べる
 function expectBackAwayFrom(facing: Facing, rect: Rect, boxes: Box[]): void {
-    const back = spanning(rect, boxes, facing).reduce((tallest, box) => (box.height > tallest.height ? box : tallest))
-    expect(Math.abs(gapAt(rect, back.rect, OPPOSITE[facing]))).toBeLessThanOrEqual(1)
-    expect(gapAt(rect, back.rect, facing)).toBeGreaterThan(depthOf(rect, facing) / 2)
+    const spans = spanning(rect, boxes, facing)
+    const height = Math.max(...spans.map((box) => box.height))
+    for (const back of spans.filter((box) => box.height === height)) {
+        expect(Math.abs(gapAt(rect, back.rect, OPPOSITE[facing]))).toBeLessThanOrEqual(1)
+        expect(gapAt(rect, back.rect, facing)).toBeGreaterThan(depthOf(rect, facing) / 2)
+    }
 }
 
 function expectInFront(facing: Facing, boxes: Box[], front: ColorToken, behind: ColorToken): void {
@@ -158,7 +161,7 @@ describe("itemBoxes(): directions", () => {
 
     it.each([
         ["board", "--ds-map-cream", "--ds-map-wood-wall"],
-        ["frame", "--ds-surface", "--ds-map-wood-shade"],
+        ["frame", "--ds-map-cream", "--ds-map-wood-shade"],
     ] as const)("shows the paper of the %s on the side of the stand", async (kind, paper, wood) => {
         for (const prop of await allProps(kind)) expectInFront(sideOfStand(prop), itemBoxes([prop], []), paper, wood)
     })

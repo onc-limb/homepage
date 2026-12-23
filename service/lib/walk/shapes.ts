@@ -72,7 +72,8 @@ function logs({ length, depth, part }: Frame): Box[] {
 function toolShelf(f: Frame): Box[] {
     const { length, depth, part } = f
     return [
-        part(0, 0, length, 3, 0, 46, "--ds-map-wood-shade"),
+        // 棚板と端の面が重ならないように、少し長くする
+        part(-0.5, 0, length + 1, 3, 0, 46, "--ds-map-wood-shade"),
         ...[0, 20].flatMap((level, shelf) => [
             slab(f, level, 2.5, "--ds-map-wood-wall"),
             ...range(Math.floor(length / 17)).map((i) =>
@@ -139,7 +140,8 @@ const FURNITURE: Record<FurnitureKind, (f: Frame) => Box[]> = {
         ...HOLDS.map(([a, up, color]) => f.part(a, f.depth, 6, 3, up, 5, color)),
     ],
     "coat-rack": ({ length, part }) => [
-        part(0, 0, length, 3, 34, 5, "--ds-map-wood-wall"),
+        // 柱と端の面が重ならないように、少し大きくする
+        part(-0.5, 0, length + 1, 3.5, 34, 5, "--ds-map-wood-wall"),
         ...[0, length - 3].map((a) => part(a, 0, 3, 3, 0, 38, "--ds-map-wood-shade")),
         ...COAT_COLORS.map((color, i) => part(6 + i * 15, 3, 11, 6, 12, 24, color)),
     ],
@@ -164,7 +166,7 @@ const FURNITURE: Record<FurnitureKind, (f: Frame) => Box[]> = {
 
 const deskTop = (f: Frame): Box[] => [
     slab(f, 22, 3, "--ds-map-wood-wall", 2),
-    f.part(f.length / 2 - 6, f.depth / 2 - 8, 12, 16, 25, 0.6, "--ds-surface"),
+    f.part(f.length / 2 - 6, f.depth / 2 - 8, 12, 16, 25, 0.6, "--ds-map-cream"),
 ]
 
 function bookshelf(f: Frame): Box[] {
@@ -198,7 +200,7 @@ const PROPS: Record<PropKind, (f: Frame) => Box[]> = {
         [40, 18].flatMap((level) =>
             range(Math.floor((length - 34) / 36) + 1).flatMap((column) => [
                 part(4 + column * 36, 0, 30, 2, level, 18, "--ds-map-wood-shade"),
-                part(7 + column * 36, 1, 24, 2, level + 3, 12, "--ds-surface"),
+                part(7 + column * 36, 1, 24, 2, level + 3, 12, "--ds-map-cream"),
             ])
         ),
     "guide-pc": (f) => [
@@ -209,7 +211,8 @@ const PROPS: Record<PropKind, (f: Frame) => Box[]> = {
     ],
     board: ({ length, part }) => [
         ...[0, length - 4].map((a) => part(a, 0, 4, 4, 0, 42, "--ds-map-wood-shade")),
-        part(0, 2, length, 3, 16, 24, "--ds-map-wood-wall"),
+        // 柱と端の面が重ならないように、少し短くする
+        part(0.5, 2, length - 1, 3, 16, 24, "--ds-map-wood-wall"),
         part(8, 5, length - 16, 1, 20, 16, "--ds-map-cream"),
     ],
     stairs: () => [],
