@@ -3,7 +3,7 @@ import { parseColorTokens, readSpec } from "@/lib/__tests__/design-system-spec"
 import { getEntries } from "@/lib/building/entries"
 import { FLOORS, findFloor, type FloorId } from "@/lib/building/floors"
 import { layoutFloor, type FloorLayout, type Point, type Rect } from "@/lib/building/layout"
-import { buildModel, type Box } from "@/lib/walk/model"
+import { buildModel, type Box, type Model } from "@/lib/walk/model"
 import { buildWorld } from "@/lib/walk/world"
 
 /**
@@ -52,6 +52,7 @@ const setUp = async (id: FloorId) => {
     return { layout, world, model: buildModel(layout, world) }
 }
 
+const climberBoxes = ({ climber }: Model): Box[] => [...climber.legs, ...climber.body]
 const topOf = (box: Box): number => box.bottom + box.height
 const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 })
 const grow = ({ x, y, w, h }: Rect, by: number): Rect => ({ x: x - by, y: y - by, w: w + by * 2, h: h + by * 2 })
@@ -82,8 +83,8 @@ const wallBoxesOf = (id: FloorId, boxes: readonly Box[], { stairs }: FloorLayout
 describe("boxes", () => {
     it.each(FLOOR_IDS)("returns solid boxes, a climber and labels for %s", async (id) => {
         const { model } = await setUp(id)
-        for (const list of [model.boxes, model.climber, model.labels]) expect(list).not.toHaveLength(0)
-        for (const box of [...model.boxes, ...model.climber]) {
+        for (const list of [model.boxes, climberBoxes(model), model.labels]) expect(list).not.toHaveLength(0)
+        for (const box of [...model.boxes, ...climberBoxes(model)]) {
             expect(Math.min(box.rect.w, box.rect.h, box.height), JSON.stringify(box)).toBeGreaterThan(0)
             expect(["plain", "planks", "logs"]).toContain(box.pattern)
         }
@@ -94,7 +95,7 @@ describe("boxes", () => {
         expect(tokens).not.toEqual([])
 
         const { model } = await setUp(id)
-        const colors = [...model.boxes, ...model.climber].flatMap((box) =>
+        const colors = [...model.boxes, ...climberBoxes(model)].flatMap((box) =>
             box.pattern === "plain" ? [box.color] : [box.color, box.jointColor]
         )
         expect(colors.filter((color) => !tokens.includes(color))).toEqual([])
@@ -246,14 +247,23 @@ describe("closed doors and the outside", () => {
 
 describe("climber and labels", () => {
     it.each(FLOOR_IDS)("stands the climber on the floor of %s within 12 of its feet", async (id) => {
-        const { climber } = (await setUp(id)).model
+        const climber = climberBoxes((await setUp(id)).model)
         expect(Math.min(...climber.map((box) => box.bottom))).toBe(0)
         const reaches = climber.flatMap(({ rect }) => [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h].map(Math.abs))
         expect(Math.max(...reaches)).toBeLessThanOrEqual(12)
     })
 
+    it("tells the left and the right leg from the rest of the climber", async () => {
+        const { legs, body } = (await setUp("1f")).model.climber
+        expect(legs.map(({ rect, bottom, height }) => ({ ...rect, bottom, height }))).toEqual([
+            { x: -6, y: -3, w: 5, h: 6, bottom: 0, height: 16 },
+            { x: 1, y: -3, w: 5, h: 6, bottom: 0, height: 16 },
+        ])
+        expect(body).toHaveLength(5)
+    })
+
     it("turns the brim of the hat to the front (+y) and the backpack to the back", async () => {
-        const { climber } = (await setUp("1f")).model
+        const climber = climberBoxes((await setUp("1f")).model)
         const head = climber.find((box) => box.color === "--ds-map-skin")!
         const backpack = climber.find((box) => box.color === "--ds-accent")!
         const hat = climber.filter((box) => box.color === "--ds-prompt")
