@@ -107,6 +107,9 @@ export function WalkScreen({ floors, floor, onGuide, onFail }: WalkScreenProps) 
                         boxes: itemBoxes(props, furniture),
                         propLabels: propLabels(props),
                     })
+                    // floors が変わって作り直したときに、前の窓と調べるボタンを残さない
+                    setOpened(null)
+                    setReach(null)
                     created = game.current = createGame(host.current!, {
                         world,
                         props,
@@ -139,6 +142,8 @@ export function WalkScreen({ floors, floor, onGuide, onFail }: WalkScreenProps) 
         wanted.current = VIEWS[view].next
         setView(wanted.current)
         game.current?.setView(wanted.current)
+        // 続けてキーで歩けるようにする
+        if (!opened) host.current?.focus({ preventScroll: true })
     }
     const openByKey = (event: KeyboardEvent) => {
         const modified = event.shiftKey || event.ctrlKey || event.altKey || event.metaKey
@@ -148,7 +153,9 @@ export function WalkScreen({ floors, floor, onGuide, onFail }: WalkScreenProps) 
     }
 
     return (
+        // tabIndex は、押してもボタンにフォーカスが移らないブラウザーで、Escape が届くようにするため
         <div
+            tabIndex={-1}
             className="relative h-full w-full overflow-hidden"
             onKeyDown={(event) => {
                 if (event.key === "Escape" && opened) close()

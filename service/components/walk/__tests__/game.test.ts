@@ -7,7 +7,7 @@ import { layoutFloor, type Point } from "@/lib/building/layout"
 import { buildFurniture } from "@/lib/walk/furniture"
 import { buildModel } from "@/lib/walk/model"
 import { buildProps, propInReach, type Prop } from "@/lib/walk/props"
-import { buildWorld } from "@/lib/walk/world"
+import { buildWorld, isBlocked } from "@/lib/walk/world"
 
 import { createGame, type GameOptions } from "../game"
 import type { SceneOptions, WalkScene } from "../scene"
@@ -509,6 +509,19 @@ describe("start and dispose", () => {
         run(0.2)
         expect(distance(position(), FLOOR)).toBeCloseTo(130 * 0.2, 3)
         expect(game!.place()).toEqual({ position: shown().position, facing: shown().facing })
+    })
+
+    it("never tells a place that touches something, also when the way to a tap grazes a corner", () => {
+        start()
+        tap({ x: 560, y: 510 })
+        let grazed = 0
+        for (let left = 330; left > 0; left--) {
+            frame()
+            if (isBlocked(world, position())) grazed++
+            expect(isBlocked(world, game!.place().position)).toBe(false)
+            expect(distance(game!.place().position, position())).toBeLessThan(10)
+        }
+        expect(grazed).toBeGreaterThan(0)
     })
 
     it("draws a scene to walk in from the start of the floor", () => {

@@ -191,6 +191,19 @@ describe("buttons over the stage", () => {
     })
 })
 
+describe("the view button", () => {
+    it("gives the focus back to the stage, so that the keys walk on, but not while a window is open", async () => {
+        await mount()
+        view().focus()
+        await click(view())
+        expect(document.activeElement).toBe(stage())
+        await click(examine()!)
+        view().focus()
+        await click(view())
+        expect([document.activeElement, dialog() !== null]).toEqual([view(), true])
+    })
+})
+
 describe("examining", () => {
     it("offers the prop in reach from the start, follows it on the way, and opens nothing when there is none", async () => {
         await mount()
@@ -308,6 +321,15 @@ describe("window", () => {
         await key("keydown", "KeyS")
         await run(5)
         expect(position()).not.toEqual(at)
+    })
+})
+
+describe("new floors", () => {
+    it("closes the window of the old ones", async () => {
+        await mount()
+        await click(examine()!)
+        await mount({ floors: [...FLOOR_DATA] })
+        expect([dialog(), examine()?.textContent, createScene.mock.calls.length]).toEqual([null, "調べる（階段）", 2])
     })
 })
 
@@ -432,6 +454,21 @@ describe("loading", () => {
         expect([createScene.mock.calls.length, dispose.mock.calls.length]).toEqual([1, 0])
         await leave()
         expect([dispose.mock.calls.length, frames.size, onFail.mock.calls.length]).toEqual([1, 0, 0])
+    })
+
+    it("keeps what was kept when it leaves before the stage is ready", async () => {
+        await mount()
+        await walkLeft(20)
+        const at = position()
+        const { finish } = wait()
+        vi.resetModules()
+        await leave()
+        root = createRoot(container)
+        await render()
+        await leave()
+        finish()
+        await settle()
+        expect(readWalkSave(WORLDS)?.position).toEqual(at)
     })
 
     it.each([

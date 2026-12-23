@@ -5,7 +5,7 @@ import type { Point } from "@/lib/building/layout"
 import type { Model } from "@/lib/walk/model"
 import { bobOf, cancel, EYE_HEIGHT, follow, isMoveKey, look, press, step, swingOf, type View, type Walker } from "@/lib/walk/motion"
 import { propInReach, type Prop } from "@/lib/walk/props"
-import type { World } from "@/lib/walk/world"
+import { isBlocked, type World } from "@/lib/walk/world"
 
 import { createScene, WALK_VIEW_LENGTH, type Pose } from "./scene"
 
@@ -31,6 +31,7 @@ export function createGame(host: HTMLElement, { world, props, model, start = wor
     let walker: Walker = { position, facing, path: [], goal: null, walked: 0, pitch: 0, aimed: false }
     let view: View = "above"
     let camera = position
+    let clear = position // 物に触れていない、いちばん新しい場所
     let pressed: { id: number; at: Point; last: Point; looking: boolean } | null = null
     let handle: number | null = null
     let last: number | null = null
@@ -54,6 +55,7 @@ export function createGame(host: HTMLElement, { world, props, model, start = wor
         const looking = pressed?.looking ?? false
         const result = step(world, walker, keys, seconds, view, looking)
         walker = result.walker
+        if (!isBlocked(world, walker.position)) clear = walker.position
         const reduced = window.matchMedia(PREFERS_REDUCED_MOTION_QUERY).matches
         const inside = view === "inside"
         camera = reduced || inside ? walker.position : follow(camera, walker.position, seconds)
@@ -162,7 +164,8 @@ export function createGame(host: HTMLElement, { world, props, model, start = wor
             walker = cancel(walker)
             request()
         },
-        place: () => ({ position: walker.position, facing: walker.facing }),
+        /** 続きにする場所と向き。押して歩くと物の角をわずかにかすめることがあるので、そこは避ける。 */
+        place: () => ({ position: clear, facing: walker.facing }),
         setView(next: View) {
             if (next === view) return
             view = next
