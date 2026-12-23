@@ -56,8 +56,8 @@ const key = (type: "keydown" | "keyup", code: string, init: KeyboardEventInit = 
     return event
 }
 // jsdom には PointerEvent が無い
-const pointer = (type: string, x: number, y: number, { pointerId = 1, isPrimary = true, button = 0, target = host as EventTarget } = {}) => {
-    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button })
+const pointer = (type: string, x: number, y: number, { pointerId = 1, isPrimary = true, button = 0, buttons = 1, target = host as EventTarget } = {}) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button, buttons })
     target.dispatchEvent(Object.assign(event, { pointerId, isPrimary, pointerType: "touch" }))
 }
 const tap = (point: Point | null) => {
@@ -311,6 +311,32 @@ describe("inside", () => {
         pointer("pointerup", 108, 100)
         run(5)
         expect(shown().position).toEqual({ x: 300, y: 279 })
+    })
+
+    it("stops looking around when the pointer moves with no button after a lost pointerup", () => {
+        enter()
+        pointer("pointerdown", 100, 100)
+        pointer("pointermove", 200, 100)
+        run(0.1)
+        const last = shown()
+        pointer("pointermove", 300, 100, { buttons: 0 })
+        pointer("pointermove", 400, 100)
+        run(0.1)
+        expect(shown()).toEqual(last)
+    })
+
+    it("drops the press when the view changes, and never turns by a drag from above", () => {
+        enter()
+        const { position: at, facing } = shown()
+        pointer("pointerdown", 100, 100)
+        game!.setView("above")
+        pointer("pointerup", 100, 100)
+        pointer("pointerdown", 100, 100)
+        pointer("pointermove", 300, 100)
+        pointer("pointerup", 300, 100)
+        run(2)
+        expect(shown()).toMatchObject({ position: at, facing })
+        expect(scene.pick).not.toHaveBeenCalled()
     })
 
     it("does not walk when a drag comes back to where it started and ends on the host", () => {

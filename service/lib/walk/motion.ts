@@ -16,6 +16,7 @@ export interface Walker {
     goal: Prop | null // 着いたら知らせる物
     walked: number // 歩き続けている長さ。脚と一人称の目の揺れに使う
     pitch: number // 一人称の上下の向き（rad、上が正）
+    aimed: boolean // 上下の向きを物に合わせた後。歩き出したら水平に戻す
 }
 
 const SPEED = 130
@@ -38,7 +39,7 @@ const SWING = { length: 7, angle: 0.6 }
 const PROP_MARGIN = 4
 const FACE_TOLERANCE = 0.01
 // 一人称では壁際の大きい家具の正面も押せるので、遠くまで探す
-const FOOT_SEARCH = { step: 4, limit: { above: 80, inside: 100 } }
+const FOOT_SEARCH = { step: 4, limit: { above: 80, inside: 100 }, sideways: 8 }
 
 // 斜め上から見た画面の上下左右を、layout の向きにする
 const DIRECTIONS = [
@@ -83,9 +84,15 @@ function turn(facing: Point, to: Point, limit: number): Point {
     return rotate(facing, Math.sign(angle) * limit)
 }
 
-function walkedTo(walker: Walker, position: Point, facing: Point): Walker {
+function tilt(pitch: number, to: number, seconds: number): number {
+    const next = pitch + (to - pitch) * Math.min(1, seconds * PITCH_RATE)
+    return Math.abs(to - next) < PITCH_SNAP ? to : next
+}
+
+function walkedTo(walker: Walker, position: Point, facing: Point, seconds: number): Walker {
     const length = Math.hypot(position.x - walker.position.x, position.y - walker.position.y)
-    return { ...walker, position, facing, walked: length > 0 ? walker.walked + length : 0 }
+    const pitch = walker.aimed && length > 0 ? tilt(walker.pitch, 0, seconds) : walker.pitch
+    return { ...walker, position, facing, walked: length > 0 ? walker.walked + length : 0, pitch, aimed: walker.aimed && pitch !== 0 }
 }
 
 const heldOf = <K extends { codes: string[] }>(table: K[], keys: ReadonlySet<string>): K[] =>
@@ -102,7 +109,7 @@ function keyedAbove(world: World, walker: Walker, keys: ReadonlySet<string>, sec
     if (held.length === 0) return null
     const way = unit(total(held, ({ x }) => x), total(held, ({ y }) => y))
     const position = keyMove(world, walker, way, seconds)
-    return walkedTo(walker, position, turn(walker.facing, way, WALK_TURN.above * seconds))
+    return walkedTo(walker, position, turn(walker.facing, way, WALK_TURN.above * seconds), seconds)
 }
 
 function keyedInside(world: World, walker: Walker, keys: ReadonlySet<string>, seconds: number): Walker | null {
@@ -112,12 +119,7 @@ function keyedInside(world: World, walker: Walker, keys: ReadonlySet<string>, se
     const [ahead, aside] = [total(held, (key) => key.ahead), total(held, (key) => key.aside)]
     const way = unit(facing.x * ahead - facing.y * aside, facing.y * ahead + facing.x * aside)
     const position = keyMove(world, walker, way, seconds)
-    return walkedTo(walker, position, facing)
-}
-
-function tilt(pitch: number, to: number, seconds: number): number {
-    const next = pitch + (to - pitch) * Math.min(1, seconds * PITCH_RATE)
-    return Math.abs(to - next) < PITCH_SNAP ? to : next
+    return walkedTo(walker, position, facing, seconds)
 }
 
 export function step(
@@ -140,7 +142,8 @@ export function step(
         const way = unit(corner.x - x, corner.y - y)
         // 角には座標をそのまま入れて、丸め誤差で次の線分が壁にかからないようにする
         const position = left <= reach ? { ...corner } : { x: x + way.x * reach, y: y + way.y * reach }
-        const next = walkedTo(walker, position, looking ? walker.facing : turn(walker.facing, way, WALK_TURN[view] * seconds))
+        const facing = looking ? walker.facing : turn(walker.facing, way, WALK_TURN[view] * seconds)
+        const next = walkedTo(walker, position, facing, seconds)
         return { walker: left <= reach ? { ...next, path: rest } : next, arrived: null }
     }
 
@@ -153,13 +156,13 @@ export function step(
     const aim = view === "inside" ? Math.atan2(LOOK_HEIGHTS[kind] - EYE_HEIGHT, Math.hypot(dx, dy)) : walker.pitch
     const pitch = tilt(walker.pitch, aim, seconds)
     const done = facing === way && pitch === aim
-    return { walker: { ...stopped, facing, pitch, goal: done ? null : walker.goal }, arrived: done ? walker.goal : null }
+    return { walker: { ...stopped, facing, pitch, aimed: view === "inside", goal: done ? null : walker.goal }, arrived: done ? walker.goal : null }
 }
 
 // つかんで動かすので、右へ動かすと左を、下へ動かすと上を向く
 export function look(walker: Walker, dx: number, dy: number): Walker {
     const pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, walker.pitch + dy * DRAG_TURN))
-    return { ...walker, facing: rotate(walker.facing, -dx * DRAG_TURN), pitch }
+    return { ...walker, facing: rotate(walker.facing, -dx * DRAG_TURN), pitch, aimed: false }
 }
 
 const within = ({ x, y, w, h }: Rect, point: Point, margin: number): boolean =>
@@ -177,6 +180,15 @@ function sideOf({ x, y, w, h }: Rect, point: Point, view: View): Point {
     if (view === "inside" && onFace(point.x, x)) return { x: -1, y: 0 }
     if (view === "inside" && onFace(point.y, y)) return { x: 0, y: -1 }
     return w < h ? { x: 1, y: 0 } : { x: 0, y: 1 }
+}
+
+// 1 ずつ見れば、厚さ 6 の壁を飛び越えない
+function crossesWall({ walls }: World, from: Point, to: Point): boolean {
+    const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y))
+    return Array.from({ length: steps }, (_, i) => (i + 1) / steps).some((ratio) => {
+        const at = { x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio }
+        return walls.some(({ rect }) => within(rect, at, 0))
+    })
 }
 
 // 押した面の足元。面そのものを目的地にすると、壁の向こう側の方が近いことがあるので、体の半径だけ手前にする
@@ -197,16 +209,17 @@ function footOfWall(world: World, rect: Rect, point: Point, view: View): Point {
             if (isOpen(away, along)) return foot(away, along)
         }
     }
+    if (view === "above") return foot(0, 0)
+    // 一人称では、家具の並ぶ壁も正面から押せる。同じ部屋の中で、壁に沿って空いている所を探す
+    for (let n = 2; n <= FOOT_SEARCH.sideways; n++) {
+        for (const along of [-n * CHARACTER_RADIUS, n * CHARACTER_RADIUS]) {
+            for (let away = 0; away <= FOOT_SEARCH.limit[view]; away += FOOT_SEARCH.step) {
+                const at = foot(away, along)
+                if (!isBlocked(world, at) && !crossesWall(world, foot(0, 0), at)) return at
+            }
+        }
+    }
     return foot(0, 0)
-}
-
-// 1 ずつ見れば、厚さ 6 の壁を飛び越えない
-function crossesWall({ walls }: World, from: Point, to: Point): boolean {
-    const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y))
-    return Array.from({ length: steps }, (_, i) => (i + 1) / steps).some((ratio) => {
-        const at = { x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio }
-        return walls.some(({ rect }) => within(rect, at, 0))
-    })
 }
 
 export function press(world: World, props: readonly Prop[], walker: Walker, point: Point, view: View = "above"): Walker {

@@ -41,7 +41,7 @@ const setUp = async (id: FloorId) => {
     return { layout, props, world }
 }
 
-const standing = (position: Point, facing: Point = { x: 0, y: 1 }): Walker => ({ position, facing, path: [], goal: null, walked: 0, pitch: 0 })
+const standing = (position: Point, facing: Point = { x: 0, y: 1 }): Walker => ({ position, facing, path: [], goal: null, walked: 0, pitch: 0, aimed: false })
 const centerOf = ({ rect: { x, y, w, h } }: Prop): Point => ({ x: x + w / 2, y: y + h / 2 })
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y)
 const angleBetween = (a: Point, b: Point): number => Math.abs(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y))
@@ -327,6 +327,23 @@ describe("inside: press()", () => {
         expect(run(world, held.end, { view: "inside" }).arrivals).toHaveLength(1)
     })
 
+    it("levels the view again when it walks away from a prop, but not one that was dragged", async () => {
+        const { world, props } = await setUp("1f")
+        const desk = props.find(({ kind }) => kind === "desk")!
+        const seen = run(world, press(world, props, standing(desk.stand), centerOf(desk), "inside"), { view: "inside" }).end
+        expect(seen.pitch).toBeCloseTo(pitchTo(desk), 2)
+        const turned = run(world, seen, { seconds: 1, keys: new Set(["ArrowRight"]), view: "inside" }).end
+        expect(turned.pitch).toBe(seen.pitch) // その場で横を向く間は、見ている高さを変えない
+        const first = step(world, seen, new Set(["KeyS"]), TICK, "inside").walker
+        expect(first.pitch).toBeCloseTo(seen.pitch * (1 - 8 * TICK), 6)
+        const pressed = press(world, props, seen, { x: 200, y: 260 }, "inside")
+        for (const { end } of [run(world, seen, { seconds: 1, keys: new Set(["KeyS"]), view: "inside" }), run(world, pressed, { view: "inside" })]) {
+            expect(end.pitch).toBe(0)
+        }
+        const dragged = look(seen, 0, 20)
+        expect(run(world, dragged, { seconds: 1, keys: new Set(["KeyS"]), view: "inside" }).end.pitch).toBe(dragged.pitch)
+    })
+
     it.each(["b1", "1f", "2f", "3f"] as const)("walks to the foot of the pressed side of every wall of %s", async (id) => {
         const { layout: { rooms, corridor }, world, props } = await setUp(id)
         const inRect = ({ x, y, w, h }: Rect, point: Point, margin = 0) =>
@@ -336,9 +353,10 @@ describe("inside: press()", () => {
         const faces = walls.flatMap(({ x, y, w, h }) =>
             SIDES.flatMap(([, away]) => {
                 const length = away.x ? h : w
-                // 角の近くと真ん中。面の端は隣の面でもあるので除く
-                const along = [4, 12, length / 2].filter((at) => at < length - 1)
-                return along.map((at) => ({ away, point: away.x ? { x: away.x > 0 ? x + w : x, y: y + at } : { x: x + at, y: away.y > 0 ? y + h : y } }))
+                const pointAt = (at: number): Point => (away.x ? { x: away.x > 0 ? x + w : x, y: y + at } : { x: x + at, y: away.y > 0 ? y + h : y })
+                // 角の近くと真ん中と、足元が家具でふさがる所。面の端は隣の面でもあるので除く
+                const blocked = Array.from({ length: Math.ceil(length / 8) }, (_, i) => i * 8 + 2).filter((at) => isBlocked(world, mix(pointAt(at), 1, away, 8)))
+                return [4, 12, length / 2, ...blocked].filter((at) => at < length - 1).map((at) => ({ away, point: pointAt(at) }))
             })
         )
         // 3F の奥の列には部屋が無い。階段との間の壁の角は、階段の余白に入る
@@ -360,11 +378,14 @@ describe("inside: press()", () => {
         expect(new Set(seen.map(({ away }) => `${away.x},${away.y}`)).size).toBe(4)
         for (const { point, away } of seen) {
             const foot = mix(point, 1, away, 8)
-            const { path, goal } = press(world, props, standing(world.start.position), point, "inside")
+            // 押せるのは見えている面なので、同じ部屋の中から押す
+            const from = props.find(({ stand }) => areaOf(stand) === areaOf(foot))?.stand ?? world.start.position
+            const { path, goal } = press(world, props, standing(from), point, "inside")
             const name = JSON.stringify({ point, away })
             expect(goal, name).toBeNull()
-            expect(areaOf(path.at(-1)!), name).toBe(areaOf(foot))
-            if (!isBlocked(world, foot)) expect(path.at(-1), name).toEqual(findPath(world, world.start.position, foot).at(-1))
+            const end = path.at(-1) ?? from
+            expect(areaOf(end), name).toBe(areaOf(foot))
+            if (!isBlocked(world, foot) && distance(end, foot) > 0) expect(end, name).toEqual(findPath(world, from, foot).at(-1) ?? from)
         }
     }, PATHFINDING_TIMEOUT)
 })

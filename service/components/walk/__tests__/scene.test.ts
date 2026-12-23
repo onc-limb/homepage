@@ -692,6 +692,7 @@ describe("walking", () => {
     it("sizes the labels by the distance inside, behind what is in front of them, and puts them back", async () => {
         const { scene, options: { model }, show } = await setUpWalk()
         const { labels } = partsOf(scene)
+        const rooms = model.labels.length
         const look = () => labels.map(({ position, scale, material: { opacity, depthTest } }) => ({ at: [...position], scale: [...scale], opacity, depthTest }))
         const { x, y } = model.labels[0].position
         show({ position: { x, y } }) // 札に重なって薄くなる所
@@ -705,7 +706,8 @@ describe("walking", () => {
                 expect(scale.y).toBeCloseTo(Math.min(9, Math.max(1.2, position.distanceTo(new THREE.Vector3(from.x, 50, from.y)) * 0.04)), 6)
                 expect(scale.x / scale.y).toBeCloseTo(before[i].scale[0] / before[i].scale[1], 6)
             })
-            expect(look().filter(({ opacity, depthTest }) => opacity !== 1 || !depthTest)).toEqual([])
+            // 部屋の札は壁に刺さるので、奥行きを比べない
+            expect(look().filter(({ opacity, depthTest }, i) => opacity !== 1 || depthTest !== i >= rooms)).toEqual([])
         }
         expect([Math.min(...heights), Math.max(...heights)]).toEqual([1.2, 9])
         show({ position: { x, y } })
@@ -726,6 +728,23 @@ describe("walking", () => {
                 expect(new THREE.Raycaster(eye, way.clone().normalize(), 0, way.length()).intersectObjects(still(scene)), name).toEqual([])
             }
         })
+    })
+
+    it("shows the names of the rooms whole along the corridor, and hides them behind the walls", async () => {
+        const { scene, options: { model, start }, show } = await setUpWalk()
+        const names = partsOf(scene).labels.slice(0, model.labels.length)
+        const shown = (from: Point) => {
+            show({ position: from, camera: from, eye: LEVEL })
+            return names.map(({ visible }) => visible)
+        }
+        expect(shown(start.position)).toEqual(names.map(() => true))
+        // 部屋の中からは、その部屋の扉の上の札だけが見える
+        model.labels.forEach(({ position: { x, y } }, i) => {
+            const into = y < 260 ? -1 : 1
+            expect(shown({ x: x - 40, y: y + into * 60 }), model.labels[i].text).toEqual(names.map((_, other) => other === i))
+        })
+        show()
+        expect(names.map(({ visible }) => visible)).toEqual(names.map(() => true))
     })
 
     it("picks the walls, the floor and the labels in sight inside, but not the ceiling", async () => {

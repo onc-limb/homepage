@@ -279,6 +279,18 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
     lookFrom(camera, center)
     const eyeCamera = new THREE.PerspectiveCamera(FIELD_OF_VIEW.wide, 1, EYE_RANGE.near, EYE_RANGE.far)
     eyeCamera.rotation.order = "YXZ" // 左右を向いてから上下を向く
+    const raycaster = new THREE.Raycaster()
+    // 札はカメラの方を向くので、斜めから見ると扉の上の壁に刺さる。部屋の札は奥行きを比べず、真ん中が見えるかで決める
+    const roomLabels = labels.slice(0, model.labels.length)
+    const propSprites = labels.slice(model.labels.length).map(({ sprite }) => sprite)
+    const isInSight = (at: THREE.Vector3) => {
+        const way = at.clone().sub(eyeCamera.position)
+        raycaster.far = way.length()
+        raycaster.set(eyeCamera.position, way.normalize())
+        const hidden = raycaster.intersectObjects(highWalls, false).length > 0
+        raycaster.far = Infinity
+        return !hidden
+    }
     let inside = false
     let standing = start.position
 
@@ -329,6 +341,7 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
             sprite.scale.set(width * per, LABEL_HEIGHT * per, 1)
             if (inside) sprite.material.opacity = 1
         }
+        for (const { sprite } of roomLabels) sprite.visible = !inside || isInSight(sprite.position)
         if (walking && !inside) fade(unit)
         renderer.render(scene, inside ? eyeCamera : camera)
     }
@@ -340,7 +353,7 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
         climber.group.visible = !inside
         // 一人称では、札と印を壁の向こうに透けさせない
         if (mark) mark.material.depthTest = inside
-        for (const { sprite } of labels) sprite.material.depthTest = inside
+        for (const sprite of propSprites) sprite.material.depthTest = inside
     }
     const repaint = () => {
         const style = getComputedStyle(host)
@@ -386,9 +399,7 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
     }
     renderer.domElement.addEventListener("webglcontextrestored", restore)
 
-    const raycaster = new THREE.Raycaster()
     const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
-    const propSprites = labels.slice(model.labels.length).map(({ sprite }) => sprite)
     // 一人称は、描いている物を手前から順に調べる。壁の向こうの札は押せない
     const pickInside = (): THREE.Vector3 | null => {
         const [hit] = raycaster.intersectObjects([...propSprites, ...shared, ...highWalls, ...ceiling], false)

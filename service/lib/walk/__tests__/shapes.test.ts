@@ -185,6 +185,18 @@ describe("itemBoxes(): directions", () => {
     })
 })
 
+describe("itemBoxes(): the back of the tool shelf", () => {
+    it.each(["front", "back", "left", "right"] as const)("puts the board behind the shelves, not in the same plane, when it faces %s", (facing) => {
+        const turnedRect = facing === "front" || facing === "back" ? { x: 100, y: 100, w: 66, h: 16 } : { x: 100, y: 100, w: 16, h: 66 }
+        const boxes = itemBoxes([], [{ kind: "tool-shelf", facing, passable: false, rect: turnedRect }])
+        const sides = ({ rect: { x, y, w, h } }: Box) => [x, x + w, y, y + h]
+        const board = boxes.find((box) => box.height === 46)!
+        for (const box of boxes.filter((other) => other !== board)) {
+            expect(sides(box).filter((side, i) => Math.abs(side - sides(board)[i]) < EPSILON)).toEqual([])
+        }
+    })
+})
+
 describe("the lodge with its props and furniture", () => {
     it.each(FLOOR_IDS)("never puts the tops of two colors at the same height in the same place on %s", async (id) => {
         const { layout, world, props, furniture } = await setUp(id)

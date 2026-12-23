@@ -339,7 +339,7 @@ describe("inside", () => {
             const at = prop.kind === "stairs" ? [x, prop.rect.y + prop.rect.h - 10] : [x + (prop.stand.x - x) * 0.3, y + (prop.stand.y - y) * 0.3]
             expect([text, altitude], prop.id).toEqual([model.propLabels[i].text, Math.min(70, model.propLabels[i].altitude)])
             expect([position.x, position.y], prop.id).toEqual(at.map((value) => expect.closeTo(value, 6)))
-            const there = { position: prop.stand, facing: { x: 0, y: 1 }, path: [], goal: null, walked: 0, pitch: 0 }
+            const there = { position: prop.stand, facing: { x: 0, y: 1 }, path: [], goal: null, walked: 0, pitch: 0, aimed: false }
             expect(press(world, props, there, position, "inside").goal?.id).toBe(prop.id)
         })
     })

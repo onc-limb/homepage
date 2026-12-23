@@ -24,7 +24,7 @@ const TAP_SLOP = 8 // 画面の px。これより動いたら押したことに�
 export function createGame(host: HTMLElement, { world, props, model, viewLength, onArrive }: GameOptions) {
     const { position, facing } = world.start
     const scene = createScene(host, { model, start: world.start, center: position, viewLength, walking: true })
-    let walker: Walker = { position, facing, path: [], goal: null, walked: 0, pitch: 0 }
+    let walker: Walker = { position, facing, path: [], goal: null, walked: 0, pitch: 0, aimed: false }
     let view: View = "above"
     let camera = position
     let pressed: { id: number; at: Point; last: Point; looking: boolean } | null = null
@@ -89,6 +89,14 @@ export function createGame(host: HTMLElement, { world, props, model, viewLength,
     listen(window, "blur", release)
     listen(document, "visibilitychange", release)
 
+    // 見回しは host の外で離しても終える
+    const lift = ({ pointerId }: PointerEvent) => {
+        if (pressed?.id !== pointerId) return
+        // 見回している間に待たせた向き直りと知らせを再開する
+        if (pressed.looking) request()
+        pressed = null
+    }
+
     listen<PointerEvent>(host, "pointerdown", ({ isPrimary, button, pointerId, clientX, clientY }) => {
         if (!isPrimary) return
         const at = { x: clientX, y: clientY }
@@ -98,6 +106,8 @@ export function createGame(host: HTMLElement, { world, props, model, viewLength,
     // host の外へ出てから戻る動きも数える
     listen<PointerEvent>(window, "pointermove", (event) => {
         if (pressed?.id !== event.pointerId) return
+        // 右クリックのメニューなどで pointerup が届かなかったときは、ここで終える
+        if (event.buttons === 0) return lift(event)
         if (!pressed.looking && travelled(pressed.at, event) <= TAP_SLOP) return
         if (view === "above") {
             pressed = null
@@ -118,13 +128,6 @@ export function createGame(host: HTMLElement, { world, props, model, viewLength,
         walker = press(world, props, walker, point, view)
         request()
     })
-    // 見回しは host の外で離しても終える
-    const lift = ({ pointerId }: PointerEvent) => {
-        if (pressed?.id !== pointerId) return
-        // 見回している間に待たせた向き直りと知らせを再開する
-        if (pressed.looking) request()
-        pressed = null
-    }
     listen(window, "pointerup", lift)
     listen(window, "pointercancel", lift)
 
@@ -134,7 +137,7 @@ export function createGame(host: HTMLElement, { world, props, model, viewLength,
             view = next
             release()
             pressed = null
-            walker = { ...cancel(walker), pitch: 0 }
+            walker = { ...cancel(walker), pitch: 0, aimed: false }
             // タッチで見回すときに、画面がスクロールしないようにする
             host.style.touchAction = view === "inside" ? "none" : ""
             request()
