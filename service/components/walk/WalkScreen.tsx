@@ -5,7 +5,8 @@ import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type R
 import { CONTACT_DOOR } from "@/components/ds/contact-door"
 import { DoorButton } from "@/components/ds/DoorButton"
 import { FOCUS_RING_INSET } from "@/components/ds/focus-styles"
-import { ENTRANCE_FLOOR, type FloorId } from "@/lib/building/floors"
+import { PREFERS_REDUCED_MOTION_QUERY, STAIRS_COVER_MS, STAIRS_COVER_TRANSITION } from "@/components/ds/motion-styles"
+import { ENTRANCE_FLOOR, findFloor, FLOORS, type FloorId } from "@/lib/building/floors"
 import type { FloorLayout } from "@/lib/building/layout"
 import type { Furniture } from "@/lib/walk/furniture"
 import { buildModel } from "@/lib/walk/model"
@@ -13,7 +14,7 @@ import type { View } from "@/lib/walk/motion"
 import type { Prop } from "@/lib/walk/props"
 import { readWalkSave, writeWalkSave } from "@/lib/walk/save"
 import { itemBoxes, propLabels } from "@/lib/walk/shapes"
-import { buildWorld } from "@/lib/walk/world"
+import { buildWorld, type World } from "@/lib/walk/world"
 
 import type { Game } from "./game"
 import { WalkWindow } from "./WalkWindow"
@@ -44,6 +45,19 @@ interface WalkScreenProps {
     floor?: FloorId // 途中で変えるときは key で作り直す
     onGuide(): void
     onFail(): void
+    onFloor(floor: FloorId): void // 始まったときと階を移ったときの、今いる階
+}
+
+const floorName = (id: FloorId) => `${findFloor(id).label} ${findFloor(id).navName}`
+
+// 渡された階の中の上下。上の階へを先にする
+function movesFrom(floors: readonly WalkFloor[], from: FloorId) {
+    const order = FLOORS.map(({ id }) => id).filter((id) => floors.some(({ layout }) => layout.floor === id))
+    const at = order.indexOf(from)
+    return [
+        { floor: order[at + 1], way: "上" },
+        { floor: order[at - 1], way: "下" },
+    ].flatMap(({ floor, way }) => (floor ? [{ floor, text: `${way}の階へ（${floorName(floor)}）` }] : []))
 }
 
 /** 通れない家具と物をよけて歩く world。見本の「全体」の絵も同じものから描く。 */
@@ -58,7 +72,7 @@ function Control({ children }: { children: ReactNode }) {
 }
 
 /** 山荘を歩く画面。親の要素いっぱいに広がる。 */
-export function WalkScreen({ floors, floor, onGuide, onFail }: WalkScreenProps) {
+export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScreenProps) {
     const host = useRef<HTMLDivElement>(null)
     const game = useRef<Game>(null)
     // 読み込みの間に押された視点を、作った game に伝える
@@ -68,6 +82,11 @@ export function WalkScreen({ floors, floor, onGuide, onFail }: WalkScreenProps) 
     const [reach, setReach] = useState<Prop | null>(null)
     const [opened, setOpened] = useState<Prop | null>(null)
     const [guided, setGuided] = useState(false)
+    const [current, setCurrent] = useState<FloorId>(ENTRANCE_FLOOR)
+    // 覆っているあいだは true、薄れているあいだは false
+    const [cover, setCover] = useState<boolean | null>(null)
+    const [arrival, setArrival] = useState("")
+    const climb = useRef<(to: FloorId) => void>(null)
 
     const examine = (prop: Prop | null) => {
         game.current?.setPaused(prop !== null)
@@ -83,11 +102,13 @@ export function WalkScreen({ floors, floor, onGuide, onFail }: WalkScreenProps) 
         setLoading(false)
         onFail()
     })
+    const tellFloor = useEffectEvent((id: FloorId) => onFloor(id))
 
     useEffect(() => {
         let closed = false
         let created: Game | undefined
         let shown: FloorId
+        let timer: ReturnType<typeof setTimeout> | undefined
         const keep = () => {
             if (created) writeWalkSave({ floor: shown, ...created.place(), view: wanted.current! })
         }
@@ -100,30 +121,83 @@ export function WalkScreen({ floors, floor, onGuide, onFail }: WalkScreenProps) 
                     const built = floors.map((data) => ({ ...data, world: worldOf(data) }))
                     const kept = readWalkSave(new Map(built.map(({ layout, world }) => [layout.floor, world])))
                     const save = floor && kept?.floor !== floor ? null : kept
-                    shown = save?.floor ?? floor ?? ENTRANCE_FLOOR
-                    const { layout, props, furniture, world } = built.find((candidate) => candidate.layout.floor === shown)!
-                    const model = buildModel(layout, world, {
-                        props,
-                        boxes: itemBoxes(props, furniture),
-                        propLabels: propLabels(props),
-                    })
-                    // floors が変わって作り直したときに、前の窓と調べるボタンを残さない
-                    setOpened(null)
-                    setReach(null)
-                    created = game.current = createGame(host.current!, {
-                        world,
-                        props,
-                        model,
-                        start: save ?? world.start,
-                        onArrive: (prop) => arrive(prop),
-                        onReach: setReach,
-                        onWalk: () => setGuided(false),
-                    })
-                    wanted.current ??= save?.view ?? "above"
-                    created.setView(wanted.current)
-                    setView(wanted.current)
+                    const dataOf = (id: FloorId) => built.find((candidate) => candidate.layout.floor === id)!
+                    const open = (id: FloorId, start?: World["start"]) => {
+                        const { layout, props, furniture, world } = dataOf(id)
+                        const model = buildModel(layout, world, {
+                            props,
+                            boxes: itemBoxes(props, furniture),
+                            propLabels: propLabels(props),
+                        })
+                        // 生きている scene を 1 つにする。作れなかったときに、片付けた game を残さない
+                        created?.dispose()
+                        game.current = null
+                        created = undefined
+                        // 前の階の窓と調べるボタンを残さない
+                        setOpened(null)
+                        setReach(null)
+                        created = game.current = createGame(host.current!, {
+                            world,
+                            props,
+                            model,
+                            start: start ?? world.start,
+                            onArrive: (prop) => arrive(prop),
+                            onReach: setReach,
+                            onWalk: () => setGuided(false),
+                        })
+                        shown = id
+                        wanted.current ??= save?.view ?? "above"
+                        created.setView(wanted.current)
+                        setView(wanted.current)
+                        setCurrent(id)
+                        tellFloor(id)
+                    }
+                    // floors が変わって作り直したときに、前の覆いと知らせを残さない
+                    setCover(null)
+                    setArrival("")
+                    open(save?.floor ?? floor ?? ENTRANCE_FLOOR, save ?? undefined)
                     setGuided(!save)
                     setLoading(false)
+
+                    const move = (to: FloorId) => {
+                        const { stand } = dataOf(to).props.find(({ kind }) => kind === "stairs")!
+                        open(to, { position: stand, facing: { x: 0, y: 1 } })
+                        setArrival(`${floorName(to)}に着きました`)
+                    }
+                    // 読み込みの catch が届かないので、移るときの例外はここで受ける
+                    const attempt = (run: () => void) => {
+                        try {
+                            run()
+                        } catch (error) {
+                            setCover(null)
+                            fail(error)
+                        }
+                    }
+                    const later = (run: () => void) => {
+                        timer = setTimeout(() => {
+                            timer = undefined
+                            attempt(run)
+                        }, STAIRS_COVER_MS)
+                    }
+                    climb.current = (to) => {
+                        // 移っている間に押しても、2 階ぶん移らない
+                        if (!created || timer !== undefined || to === shown) return
+                        host.current!.focus({ preventScroll: true })
+                        setOpened(null)
+                        setGuided(false)
+                        if (window.matchMedia(PREFERS_REDUCED_MOTION_QUERY).matches) return attempt(() => move(to))
+                        setCover(true)
+                        later(() => {
+                            move(to)
+                            // 覆いが消えるまでは歩かせない
+                            game.current!.setPaused(true)
+                            setCover(false)
+                            later(() => {
+                                game.current!.setPaused(false)
+                                setCover(null)
+                            })
+                        })
+                    }
                 })
                 .catch((error: unknown) => {
                     if (!closed) fail(error)
@@ -131,6 +205,8 @@ export function WalkScreen({ floors, floor, onGuide, onFail }: WalkScreenProps) 
         }
         return () => {
             closed = true
+            clearTimeout(timer)
+            climb.current = null
             window.removeEventListener("pagehide", keep)
             keep()
             game.current = null
@@ -147,7 +223,7 @@ export function WalkScreen({ floors, floor, onGuide, onFail }: WalkScreenProps) 
     }
     const openByKey = (event: KeyboardEvent) => {
         const modified = event.shiftKey || event.ctrlKey || event.altKey || event.metaKey
-        if (event.target !== event.currentTarget || !reach || opened || modified || event.repeat || !OPEN_KEYS.includes(event.code)) return
+        if (event.target !== event.currentTarget || !reach || opened || cover !== null || modified || event.repeat || !OPEN_KEYS.includes(event.code)) return
         event.preventDefault()
         examine(reach)
     }
@@ -168,6 +244,11 @@ export function WalkScreen({ floors, floor, onGuide, onFail }: WalkScreenProps) 
                 aria-label={`${VIEWS[view].guide}${EXAMINE_GUIDE}`}
                 onKeyDown={openByKey}
                 className={`h-full w-full touch-manipulation overflow-hidden ${FOCUS_RING_INSET}`}
+            />
+            {/* 移るときに作ると最初の transition が動かないので、いつも置く */}
+            <div
+                className="pointer-events-none absolute inset-0 bg-ds-bg"
+                style={{ opacity: cover ? 1 : 0, transition: STAIRS_COVER_TRANSITION }}
             />
             <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-ds-2">
                 <div className="flex items-start justify-between gap-ds-2">
@@ -195,7 +276,7 @@ export function WalkScreen({ floors, floor, onGuide, onFail }: WalkScreenProps) 
                     ) : null}
                     {guided && !opened ? <p className="bg-ds-bg p-ds-2">行きたい場所や物をタップ（矢印キーでも歩けます）</p> : null}
                     <div aria-live="polite">
-                        {reach && !opened ? (
+                        {reach && !opened && cover === null ? (
                             <Control>
                                 <DoorButton onClick={() => examine(reach)}>{`調べる（${reach.name}）`}</DoorButton>
                             </Control>
@@ -203,7 +284,18 @@ export function WalkScreen({ floors, floor, onGuide, onFail }: WalkScreenProps) 
                     </div>
                 </div>
             </div>
-            {opened ? <WalkWindow prop={opened} onClose={close} /> : null}
+            {opened ? (
+                <WalkWindow
+                    prop={opened}
+                    moves={opened.kind === "stairs" ? movesFrom(floors, current) : []}
+                    onMove={(to) => climb.current?.(to)}
+                    onClose={close}
+                />
+            ) : null}
+            {/* 文と一緒に現れる要素は読み上げられないことがあるので、いつも置く */}
+            <p role="status" className="sr-only">
+                {arrival}
+            </p>
         </div>
     )
 }

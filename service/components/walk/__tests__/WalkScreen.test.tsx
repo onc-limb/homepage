@@ -1,24 +1,25 @@
 // @vitest-environment jsdom
-import { act, type ComponentProps } from "react"
+import { act, useState, type ComponentProps } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CONTACT_DOOR } from "@/components/ds/contact-door"
 import { isExternalHref } from "@/components/ds/href"
+import { STAIRS_COVER_TRANSITION } from "@/components/ds/motion-styles"
 import { getEntries } from "@/lib/building/entries"
-import { FLOORS, type FloorId } from "@/lib/building/floors"
+import { findFloor, FLOORS, type FloorId } from "@/lib/building/floors"
 import { layoutFloor, type Point } from "@/lib/building/layout"
 import { buildFurniture } from "@/lib/walk/furniture"
 import { buildModel } from "@/lib/walk/model"
 import { buildProps, propInReach } from "@/lib/walk/props"
 import { readWalkSave } from "@/lib/walk/save"
-import { buildWorld } from "@/lib/walk/world"
+import { buildWorld, isBlocked } from "@/lib/walk/world"
 
 import type { SceneOptions, WalkScene } from "../scene"
 import type { WalkScreen as WalkScreenType } from "../WalkScreen"
 
 /**
- * WalkScreen contract tests. Reference: order.md AC-1〜AC-10, Issue #414
+ * WalkScreen contract tests. Reference: order.md AC-1〜AC-10, Issue #414 / AC-1〜AC-5・AC-7〜AC-9, Issue #415
  * 描画（scene.ts）だけを偽物にし、本物の game と 5 つの階の実データで、画面から見えることを確かめる。
  * vitest では getSkills() が [] を返すため、props.test.ts と同じく、本物の md を読む関数に置き換える。
  */
@@ -54,11 +55,19 @@ const GUIDE = "行きたい場所や物をタップ（矢印キーでも歩け�
 const LOADING = "山荘の扉を開けています…"
 const OPEN_KEYS = ["Enter", "Space", "KeyE"]
 const WALK_TIMEOUT = 60_000
+const COVER_MS = 250 // 覆うのも薄れるのも同じ長さ
+const MOVES: Record<FloorId, string[]> = {
+    b1: ["上の階へ（1F プロフィール）"],
+    "1f": ["上の階へ（2F 経歴・技術）", "下の階へ（B1 自己学習）"],
+    "2f": ["上の階へ（3F 作品・考え）", "下の階へ（1F プロフィール）"],
+    "3f": ["上の階へ（屋上 リンク）", "下の階へ（2F 経歴・技術）"],
+    rf: ["下の階へ（3F 作品・考え）"],
+}
 
 const [show, pick, dispose] = [vi.fn<WalkScene["show"]>(), vi.fn<WalkScene["pick"]>(), vi.fn()]
 const createScene = vi.fn<(host: HTMLElement, options: SceneOptions) => WalkScene>()
 const load = vi.fn<() => Promise<void>>()
-const [onGuide, onFail] = [vi.fn(), vi.fn()]
+const [onGuide, onFail, onFloor] = [vi.fn(), vi.fn(), vi.fn<(floor: FloorId) => void>()]
 const frames = new Map<number, FrameRequestCallback>()
 let container: HTMLElement
 let root: Root
@@ -68,7 +77,7 @@ type Options = Partial<ComponentProps<typeof WalkScreenType>>
 const settle = () => act(async () => vi.dynamicImportSettled())
 const render = async (options: Options = {}) => {
     const { WalkScreen } = await import("../WalkScreen")
-    await act(async () => root.render(<WalkScreen floors={FLOOR_DATA} onGuide={onGuide} onFail={onFail} {...options} />))
+    await act(async () => root.render(<WalkScreen floors={FLOOR_DATA} onGuide={onGuide} onFail={onFail} onFloor={onFloor} {...options} />))
 }
 const mount = async (options?: Options) => {
     await render(options)
@@ -116,6 +125,27 @@ const tap = async (point: Point) => {
     pick.mockReturnValue(point)
     await press(stage())
 }
+const moves = () => controls().filter(({ textContent }) => /^[上下]の階へ/.test(textContent!))
+const stairsOf = (id: FloorId) => dataOf(id).props.find(({ kind }) => kind === "stairs")!
+const openStairs = async () => {
+    const { rect } = stairsOf("1f") // どの階も同じ場所にある
+    await tap({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 })
+    for (let i = 0; i < 30 && !dialog(); i++) await run(60)
+}
+const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
+// jsdom は focus のたびに 0ms の timer を積むので、流してから画面の timer を数える
+const timersLeft = async () => (await wait(0), vi.getTimerCount())
+// 移る先の名前のボタンを押す。描いた記録は、移った先のものだけにする
+const leaveFor = async (id: FloorId) => {
+    const { label, navName } = findFloor(id)
+    await click(moves().find(({ textContent }) => textContent!.includes(`（${label} ${navName}）`))!)
+    show.mockClear()
+}
+const climb = async (id: FloorId) => {
+    await openStairs()
+    await leaveFor(id)
+    for (let i = 0; i < 2; i++) await wait(COVER_MS)
+}
 // 廊下を左へ歩く
 const walkLeft = async (count: number) => {
     stage().focus()
@@ -149,6 +179,7 @@ beforeEach(() => {
 afterEach(async () => {
     await leave()
     container.remove()
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
 })
@@ -244,10 +275,12 @@ describe("window", () => {
         const text = (value: string | null) => value!.replace(/\s/g, "")
         const markOf = (href: string) => (isExternalHref(href) ? "↗" : "")
         await mount({ floor: id })
-        for (const { name, description, papers, link, rect } of dataOf(id).props) {
+        for (const { kind, name, description, papers, link, rect } of dataOf(id).props) {
             await tap({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 })
             for (let i = 0; i < 30 && !dialog(); i++) await run(60)
             expect(heading()?.textContent).toBe(name)
+            expect(moves().map(({ textContent }) => textContent), name).toEqual(kind === "stairs" ? MOVES[id] : [])
+            expect([...moves(), control("とじる")!].map(({ dataset }) => dataset.primary), name).toEqual([...moves().map(() => "true"), undefined])
             const labelledBy = dialog()!.getAttribute("aria-labelledby")!
             expect(document.getElementById(labelledBy)).toBe(heading())
             const content = text(dialog()!.textContent)
@@ -497,5 +530,210 @@ describe("loading", () => {
         end(ends)
         await settle()
         expect([createScene.mock.calls.length, onFail.mock.calls.length]).toEqual([0, 0])
+    })
+})
+
+describe("stairs", () => {
+    const mountTimed = async (options?: Options) => {
+        await mount(options)
+        // 読み込みと React の仕事は止めず、画面の時計だけを進める
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    }
+    const reduceMotion = () =>
+        vi.stubGlobal("matchMedia", (query: string) => Object.assign(new EventTarget(), { matches: query.includes("reduce") }))
+    const cover = () => Array.from(container.querySelectorAll<HTMLElement>("div")).find(({ style }) => style.opacity !== "")
+    const isCovered = () => cover()?.style.opacity === "1"
+    const scenes = () => [createScene.mock.calls.length, dispose.mock.calls.length]
+    const lives = () => Array.from(container.querySelectorAll('[role="status"], [aria-live]'))
+    const told = () => lives().map(({ textContent }) => textContent).filter((text) => text!.includes("着きました"))
+    const tryToWalk = async (code: string) => {
+        await key("keydown", code)
+        await run(10)
+        await key("keyup", code)
+    }
+
+    it.each([
+        ["above", "視点: 斜め上から", "ArrowDown"],
+        ["inside", "視点: 一人称", "KeyW"],
+    ])("goes up from B1 to the roof and down again seen from %s, ready to walk at the stairs", async (_, name, forward) => {
+        await mountTimed({ floor: "b1" })
+        if (view().textContent !== name) await click(view())
+        for (const id of ["1f", "2f", "3f", "rf", "3f", "2f", "1f", "b1"] as const) {
+            await climb(id)
+            const { stand } = stairsOf(id)
+            expect(drawn().model.labels, id).toEqual(labelsOf(id))
+            expect(drawn(), id).toMatchObject({ start: { position: stand, facing: { x: 0, y: 1 } }, center: stand })
+            expect([dialog(), document.activeElement, view().textContent], id).toEqual([null, stage(), name])
+            expect([isBlocked(WORLDS.get(id)!, stand), propInReach(WORLDS.get(id)!, dataOf(id).props, stand)?.kind], id).toEqual([false, "stairs"])
+            expect(examine()?.textContent, id).toBe("調べる（階段）")
+
+            await tryToWalk(forward)
+            const byKey = position()
+            expect(byKey, id).not.toEqual(stand)
+            expect(shown()!.eye !== null, id).toBe(name === "視点: 一人称")
+            await tap({ x: 600, y: 260 })
+            await run(30)
+            expect(position().x, id).toBeLessThan(byKey.x)
+        }
+        expect(onFail).not.toHaveBeenCalled()
+    }, WALK_TIMEOUT)
+
+    it("changes the floor under a cover, one floor for two presses, and lets nobody walk until the cover is gone", async () => {
+        await mountTimed()
+        await openStairs()
+        const at = position()
+        const [up] = moves()
+        await act(async () => [up, up].forEach((button) => button.click()))
+        const expectStill = async (place: Point) => {
+            stage().focus()
+            await tryToWalk("ArrowDown")
+            await tap({ x: 600, y: 260 })
+            await run(30)
+            for (const code of OPEN_KEYS) await key("keydown", code)
+            expect([position(), dialog(), examine()]).toEqual([place, null, undefined])
+            expect(container.textContent).not.toContain(LOADING)
+        }
+
+        expect([isCovered(), scenes()]).toEqual([true, [1, 0]])
+        await expectStill(at)
+        await wait(COVER_MS - 1)
+        expect([isCovered(), scenes()]).toEqual([true, [1, 0]])
+        show.mockClear()
+        await wait(1)
+        expect([isCovered(), scenes()]).toEqual([false, [2, 1]])
+        expect(drawn().model.labels).toEqual(labelsOf("2f"))
+        await expectStill(stairsOf("2f").stand)
+        await wait(COVER_MS - 1)
+        await expectStill(stairsOf("2f").stand)
+        await wait(1)
+        await tryToWalk("ArrowDown")
+        expect(position()).not.toEqual(stairsOf("2f").stand)
+        await wait(COVER_MS * 4)
+        expect([scenes(), vi.getTimerCount()]).toEqual([[2, 1], 0])
+    })
+
+    it("lays the cover over the stage and under the buttons, which still work and keep the view for the new floor", async () => {
+        await mountTimed()
+        await openStairs()
+        await leaveFor("2f")
+        expect(cover()!.classList).toContain("pointer-events-none")
+        const isBefore = (one: Element, other: Element) => Boolean(one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)
+        expect(isBefore(stage(), cover()!)).toBe(true)
+        for (const button of [view(), control("攻略本")!, control("連絡する")!]) expect(isBefore(cover()!, button)).toBe(true)
+        const probe = document.createElement("div")
+        probe.style.transition = STAIRS_COVER_TRANSITION
+        const coverStyle = () => [cover()!.style.opacity, cover()!.style.transition]
+        expect(coverStyle(), "covering").toEqual(["1", probe.style.transition])
+
+        await click(control("攻略本")!)
+        expect(onGuide).toHaveBeenCalledTimes(1)
+        await click(view())
+        await wait(COVER_MS)
+        expect(coverStyle(), "uncovering").toEqual(["0", probe.style.transition])
+        await run(1)
+        expect([view().textContent, shown()?.eye]).toEqual(["視点: 一人称", { height: 50, pitch: 0 }])
+        await click(view())
+        await run(1)
+        expect([view().textContent, shown()?.eye, scenes()]).toEqual(["視点: 斜め上から", null, [2, 1]])
+    })
+
+    it("changes the floor at once without a cover for reduced motion", async () => {
+        reduceMotion()
+        await mountTimed()
+        await openStairs()
+        await leaveFor("2f")
+        expect([isCovered(), scenes(), await timersLeft()]).toEqual([false, [2, 1], 0])
+        expect(drawn().model.labels).toEqual(labelsOf("2f"))
+        await tryToWalk("ArrowDown")
+        expect(position()).not.toEqual(stairsOf("2f").stand)
+    })
+
+    it.each([
+        ["covers", 0, 1],
+        ["fades", COVER_MS, 2],
+    ])("leaves no timer and no game behind when it is left while the cover %s", async (_, before, made) => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {})
+        await mountTimed()
+        await openStairs()
+        await leaveFor("2f")
+        await wait(before)
+        await wait(COVER_MS / 2)
+        await leave()
+        expect([scenes(), await timersLeft(), frames.size]).toEqual([[made, made], 0, 0])
+        await wait(COVER_MS * 4)
+        expect([scenes(), error.mock.calls, onFail.mock.calls]).toEqual([[made, made], [], []])
+    })
+
+    it("goes on from the new floor, the place, the facing and the view where it was left, and tells that floor", async () => {
+        await mountTimed()
+        await climb("2f")
+        await click(view())
+        await key("keydown", "ArrowLeft")
+        await tryToWalk("KeyW")
+        await key("keyup", "ArrowLeft")
+        const { position: at, facing } = shown()!
+        expect(at).not.toEqual(stairsOf("2f").stand)
+        onFloor.mockClear()
+        await comeBack()
+        expect(drawn().model.labels).toEqual(labelsOf("2f"))
+        expect(drawn().start).toMatchObject({ position: at, facing })
+        expect(view().textContent).toBe("視点: 一人称")
+        expect([onFloor.mock.calls, told()]).toEqual([[["2f"]], []])
+    })
+
+    it("reads out the floor it came to, not the one it starts on, and does not show how to walk again", async () => {
+        await mountTimed()
+        expect(told()).toEqual([])
+        expect(container.textContent).toContain(GUIDE)
+        const before = lives()
+        await click(examine()!) // 1 歩も歩かずに移る
+        await leaveFor("2f")
+        for (let i = 0; i < 2; i++) await wait(COVER_MS)
+        expect(told()).toEqual(["2F 経歴・技術に着きました"])
+        // 文と一緒に現れた要素は、読み上げられないことがある
+        expect(before).toContain(lives().find(({ textContent }) => textContent === told()[0]))
+        expect(container.textContent).not.toContain(GUIDE)
+        await climb("1f")
+        expect(told()).toEqual(["1F プロフィールに着きました"])
+    })
+
+    it("tells the floor at the start and after a move to a parent that draws again, without making the game again", async () => {
+        const { WalkScreen } = await import("../WalkScreen")
+        const Parent = () => {
+            const [at, setAt] = useState<FloorId>()
+            const tell = (id: FloorId) => {
+                onFloor(id)
+                setAt(id)
+            }
+            return (
+                <>
+                    <output>{at}</output>
+                    <WalkScreen floors={FLOOR_DATA} onGuide={() => {}} onFail={() => {}} onFloor={tell} />
+                </>
+            )
+        }
+        await act(async () => root.render(<Parent />))
+        await settle()
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+        const at = () => container.querySelector("output")!.textContent
+        expect([at(), scenes()]).toEqual(["1f", [1, 0]])
+        await climb("2f")
+        expect([at(), scenes(), onFloor.mock.calls]).toEqual(["2f", [2, 1], [["1f"], ["2f"]]])
+    })
+
+    it.each([
+        ["under the cover", () => {}],
+        ["with reduced motion", reduceMotion],
+    ])("tells once that the new floor could not be made %s, and does not try again", async (_, prepare) => {
+        vi.spyOn(console, "error").mockImplementation(() => {})
+        prepare()
+        await mountTimed()
+        await openStairs()
+        createScene.mockImplementation(() => { throw new Error("no WebGL") })
+        await leaveFor("2f")
+        for (let i = 0; i < 4; i++) await wait(COVER_MS)
+        expect([examine(), dialog(), await timersLeft()]).toEqual([undefined, null, 0])
+        await leave()
+        expect([onFail.mock.calls.length, scenes(), onFloor.mock.calls]).toEqual([1, [2, 1], [["1f"]]])
     })
 })

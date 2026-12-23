@@ -207,6 +207,7 @@ Home を開いたとき、上から順に見て、最初に当てはまったも
 | 層が薄れる（`ENTRANCE_FADE_TRANSITION`） | 0.4 秒 | 0.85 秒 | 既定 |
 | 階を移る（`FLOOR_MOVE_TRANSITION`） | 0.6 秒 | なし | `cubic-bezier(.2,.7,.2,1)` |
 | 部屋の色（`ROOM_TRANSITION`） | 0.3 秒 | なし | 既定 |
+| 階段の覆い（`STAIRS_COVER_TRANSITION`） | 0.25 秒 | なし | 既定 |
 
 入る動きの終わり（`LODGE_ENTER_MS`）は 3 つの動きの終わりのうち最後のもの。`prefers-reduced-motion: reduce` のときは、寄る・扉・薄れる動きを付けず、押すとすぐに切り替える。
 
@@ -215,8 +216,9 @@ RPG 表示の中では、次の動きを使う。
 1. 歩く
 2. カメラが追う
 3. 視点の向きが変わる
+4. 階段で階を移るときに、画面を覆ってから薄れる（`STAIRS_COVER_TRANSITION`。覆うのも薄れるのも同じ長さ）。覆いはページの地の色（`--ds-bg`）で、歩く所の上・ボタンの下に重ねる
 
-`prefers-reduced-motion` では、カメラがすぐに追いつき、一人称の上下の揺れを付けない。
+`prefers-reduced-motion` では、カメラがすぐに追いつき、一人称の上下の揺れを付けず、階は覆わずにすぐ切り替える。
 
 ## 3. トークン
 

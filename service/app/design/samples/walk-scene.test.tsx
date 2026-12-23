@@ -11,7 +11,7 @@ import { buildProps } from "@/lib/walk/props"
 import { itemBoxes } from "@/lib/walk/shapes"
 
 /**
- * /design の WalkScene の見本の contract tests. Reference: order.md AC-7, Issue #411 / AC-8, Issue #412 / AC-11, Issue #413 / AC-11, Issue #414
+ * /design の WalkScene の見本の contract tests. Reference: order.md AC-7, Issue #411 / AC-8, Issue #412 / AC-11, Issue #413 / AC-11, Issue #414 / AC-10, Issue #415
  * 描画（components/walk/scene）は丸ごと偽物にし、見本が渡す引数・片付け・失敗の扱いを確かめる。
  */
 
@@ -136,6 +136,7 @@ describe("WalkScene sample", () => {
         expect(Math.max(...corners.map(({ down }) => down))).toBeLessThanOrEqual((h * unit) / 2)
 
         await choose("歩くときの近さ")
+        await choose(label) // 続きが無ければ 1F から始まる
         expect(drawn()).toMatchObject({ viewLength: 350, center: drawn().start.position })
         expect(createScene.mock.calls.length - dispose.mock.calls.length).toBe(1)
     })
@@ -146,6 +147,7 @@ describe("WalkScene sample", () => {
         await choose("全体")
         const whole = drawn().model
         await choose("歩くときの近さ")
+        await choose(label)
         const near = drawn().model
 
         expect(whole.propLabels).toEqual([])
@@ -274,6 +276,61 @@ describe("walking in the sample", () => {
         await choose(findFloor("1f").label)
         expect(drawn().model.labels).toEqual(first.model.labels)
         expect(createScene.mock.calls.length - dispose.mock.calls.length).toBe(1)
+    })
+
+    const chosen = () => buttons().filter((button) => button.getAttribute("aria-pressed") === "true").map(({ textContent }) => textContent)
+    const stairs = buildProps(layoutFloor(findFloor("2f"), []), []).find(({ kind }) => kind === "stairs")!
+    // 1F の始まりからは、歩かずに階段に手が届く
+    const goUp = async () => {
+        vi.stubGlobal("matchMedia", (query: string) => Object.assign(new EventTarget(), { matches: query.includes("reduce") }))
+        await choose("調べる（階段）")
+        await choose("上の階へ（2F 経歴・技術）")
+    }
+
+    it("follows the floor of now with the buttons and the map, and still goes to the floor of a button", async () => {
+        await toggle()
+        await choose("歩くときの近さ")
+        const first = drawn()
+        const made = createScene.mock.calls.length
+        await goUp()
+        // 見本が作り直すと、もう 1 つ増える
+        expect(createScene).toHaveBeenCalledTimes(made + 1)
+        expect(drawn().start.position).toEqual(stairs.stand)
+        expect([chosen(), map()!.getAttribute("data-floor")]).toEqual([["2F", "歩くときの近さ"], "2f"])
+
+        await choose("1F")
+        expect([drawn().model.labels, drawn().start]).toEqual([first.model.labels, first.start])
+        expect([chosen(), map()!.getAttribute("data-floor")]).toEqual([["1F", "歩くときの近さ"], "1f"])
+        expect(createScene.mock.calls.length - dispose.mock.calls.length).toBe(1)
+    })
+
+    it("goes on from the floor that was left, whatever floor the whole building shows", async () => {
+        await toggle()
+        await choose("歩くときの近さ")
+        await goUp()
+        const { labels } = drawn().model
+        await choose("全体")
+        await choose("1F")
+        expect(map()!.getAttribute("data-floor")).toBe("1f")
+        await choose("歩くときの近さ")
+        expect([drawn().model.labels, drawn().start.position]).toEqual([labels, stairs.stand])
+        expect([chosen(), map()!.getAttribute("data-floor")]).toEqual([["2F", "歩くときの近さ"], "2f"])
+    })
+
+    it("goes on from the floor that was left after the sample is closed and opened again", async () => {
+        await toggle()
+        await choose("歩くときの近さ")
+        // 階のボタンで指定した階が残ると、開き直したときに続きより優先される
+        await choose("2F")
+        await choose("1F")
+        await goUp()
+        const { labels } = drawn().model
+        const made = createScene.mock.calls.length
+        await toggle()
+        await toggle()
+        expect(createScene).toHaveBeenCalledTimes(made + 1)
+        expect([drawn().model.labels, drawn().start.position]).toEqual([labels, stairs.stand])
+        expect([chosen(), map()!.getAttribute("data-floor")]).toEqual([["2F", "歩くときの近さ"], "2f"])
     })
 
     it("tells in a short message that the guidebook was asked for", async () => {

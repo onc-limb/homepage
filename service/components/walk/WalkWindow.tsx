@@ -6,10 +6,18 @@ import { DoorButton } from "@/components/ds/DoorButton"
 import { FOCUS_RING } from "@/components/ds/focus-styles"
 import { TextLink } from "@/components/ds/TextLink"
 import { MUTED_PROSE } from "@/components/ds/text-styles"
+import type { FloorId } from "@/lib/building/floors"
 import type { Prop } from "@/lib/walk/props"
 
+interface WalkWindowProps {
+    prop: Prop
+    moves: readonly { floor: FloorId; text: string }[] // 階段の窓だけが持つ
+    onMove(floor: FloorId): void
+    onClose(): void
+}
+
 /** 調べた物の窓。上のボタンを使い続けられるように、モーダルにはしない。 */
-export function WalkWindow({ prop: { name, description, papers, link }, onClose }: { prop: Prop; onClose(): void }) {
+export function WalkWindow({ prop: { name, description, papers, link }, moves, onMove, onClose }: WalkWindowProps) {
     const headingId = useId()
     const heading = useRef<HTMLHeadingElement>(null)
 
@@ -46,6 +54,11 @@ export function WalkWindow({ prop: { name, description, papers, link }, onClose 
                         {link.label}
                     </DoorButton>
                 ) : null}
+                {moves.map(({ floor, text }) => (
+                    <DoorButton key={floor} onClick={() => onMove(floor)} primary>
+                        {text}
+                    </DoorButton>
+                ))}
                 <DoorButton onClick={onClose}>とじる</DoorButton>
             </div>
         </div>

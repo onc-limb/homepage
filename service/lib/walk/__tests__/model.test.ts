@@ -301,11 +301,39 @@ describe("inside", () => {
         expect(world.doors).toHaveLength(layout.rooms.length)
         expect(inside.filter((box) => box.pattern === "logs" && topOf(box) < 88)).toEqual([])
 
-        const [beams, others] = [true, false].map((thin) => model.ceiling.filter(({ rect }) => (rect.w === 6) === thin))
+        const [beams, others] = [true, false].map((low) => model.ceiling.filter(({ bottom }) => (bottom < 88) === low))
         expect(beams.map(({ rect, bottom, height }) => [rect.x, bottom, height])).toEqual([60, 180, 300, 420, 540, 660].map((x) => [x, 82, 6]))
-        expect(others).toEqual([expect.objectContaining({ rect: layout.building, bottom: 88, height: 2 })])
+        // 階段の上を通る梁だけが、階段の手前で終わる
+        expect(beams.map(({ rect }) => [rect.w, rect.y, rect.y + rect.h])).toEqual([0, 0, 0, 0, 0, 230].map((y) => [6, y, layout.building.h]))
+        const slabs = others.filter(({ bottom, height }) => bottom === 88 && height === 2)
+        const area = (rects: Rect[]) => rects.reduce((sum, { w, h }) => sum + w * h, 0)
+        expect(slabs.filter(({ rect }) => !contains(layout.building, rect) || overlaps(rect, layout.stairs))).toEqual([])
+        expect(slabs.flatMap((a, i) => slabs.slice(i + 1).filter((b) => overlaps(a.rect, b.rect)))).toEqual([])
+        expect(area(slabs.map(({ rect }) => rect))).toBeCloseTo(area([layout.building]) - area([layout.stairs]), 6)
         const colors: string[] = "jointColor" in wall ? [wall.color, wall.jointColor] : []
         expect(model.ceiling.filter(({ color }) => !colors.includes(color))).toEqual([])
+    })
+
+    it.each(["b1", "1f", "2f", "3f"] as const)("opens the ceiling of %s over the stairs, walled in up to 148 under a lid", async (id) => {
+        const { layout: { stairs }, model } = await setUpInside(id)
+        const { wall } = SURFACES[id]
+        const over = model.ceiling.filter(({ rect }) => overlaps(rect, stairs))
+        const [lids, sides] = [true, false].map((high) => over.filter(({ bottom }) => (bottom >= 148) === high))
+        expect(lids).toEqual([expect.objectContaining({ bottom: 148, color: "jointColor" in wall ? wall.jointColor : wall.color })])
+        expect(contains(lids[0].rect, stairs)).toBe(true)
+
+        for (const side of sides) {
+            expect(side).toMatchObject({ color: wall.color, bottom: 88, height: 60 })
+            const thickness = Math.min(side.rect.w, side.rect.h)
+            expect(thickness).toBeGreaterThanOrEqual(2)
+            expect(thickness).toBeLessThanOrEqual(6)
+        }
+        // 中は空いていて、縁に沿ってすき間が無い
+        expect(sides.filter(({ rect }) => overlaps(rect, grow(stairs, -6)))).toEqual([])
+        const { x, y, w, h } = grow(stairs, -1)
+        const edge = Array.from({ length: 101 }, (_, i) => i / 100).flatMap((t) => [[x + w * t, y], [x + w * t, y + h], [x, y + h * t], [x + w, y + h * t]])
+        const isOpen = ([px, py]: number[]) => !sides.some(({ rect }) => contains(rect, { x: px, y: py, w: 0, h: 0 }))
+        expect(edge.filter(isOpen)).toEqual([])
     })
 
     it("leaves the roof as it is, without a ceiling or high walls", async () => {
