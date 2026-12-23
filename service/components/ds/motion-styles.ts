@@ -38,4 +38,4 @@ export const LODGE_ENTER_MS = Math.max(endOf(MOTION.lodgeZoom), endOf(MOTION.doo
 export const STAIRS_COVER_MS = endOf(MOTION.stairsCover)
 
 /** Reduced motion is read from the OS setting (not from the width, so ADR-0001 is not touched). */
-export const PREFERS_REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)"
+export { PREFERS_REDUCED_MOTION_QUERY } from "@/lib/walk/view"

@@ -3,6 +3,7 @@ import postcss from "postcss"
 import tailwindcss from "tailwindcss"
 import config from "../../tailwind.config"
 import { LODGE_ATTRIBUTE, LODGE_OUTSIDE } from "../building/lodge"
+import { WALK_ATTRIBUTE, WALK_ON } from "../walk/view"
 import { parseColorTokens, readSpec } from "./design-system-spec"
 
 /**
@@ -147,6 +148,19 @@ describe("tailwind ds namespace", () => {
             Array.from(rules.keys()).filter((s) => s.includes("lodge-outside") && s !== selector),
             "no other selector for the variant"
         ).toEqual([])
+    })
+
+    it("lays the walk of Home over the sticky header and under the first screen", async () => {
+        const rules = await generate(["z-50", "z-ds-walk", "z-ds-lodge"])
+        const [header, walk, lodge] = ["z-50", "z-ds-walk", "z-ds-lodge"].map((cls) => Number(rules.get(`.${cls}`)?.["z-index"]))
+        expect(walk, "z-ds-walk").toBeGreaterThan(header)
+        expect(walk, "z-ds-walk").toBeLessThan(lodge)
+    })
+
+    it("shows walk-on: utilities only while <html> carries the attribute of the walk", async () => {
+        const rules = await generate(["walk-on:block"])
+        const selector = `html[${WALK_ATTRIBUTE}="${WALK_ON}"] .walk-on\\:block`
+        expect(Object.fromEntries(rules)).toEqual({ [selector]: { display: "block" } })
     })
 
     it("switches the door size and the log columns at the md breakpoint", async () => {

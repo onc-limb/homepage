@@ -1,4 +1,13 @@
 import { HOME_HREF } from "../constants"
+import {
+    PREFERS_REDUCED_MOTION_QUERY,
+    VIEW_KEY,
+    VISIT_START_KEY,
+    WALK_ATTRIBUTE,
+    WALK_LAYER_SELECTOR,
+    WALK_ON,
+    walkViewOnLoad,
+} from "../walk/view"
 import { LODGE_ATTRIBUTE, LODGE_OUTSIDE } from "./lodge-attribute"
 
 export { LODGE_ATTRIBUTE, LODGE_OUTSIDE }
@@ -32,7 +41,10 @@ export function lodgeViewOnLoad(
     return { outside: home && !entered, markEntered: !home }
 }
 
-/** Inline script for `<head>`: decides with lodgeViewOnLoad before hydration and before the first paint. */
+/**
+ * Inline script for `<head>`: decides with lodgeViewOnLoad and walkViewOnLoad before hydration and before the
+ * first paint.
+ */
 export const lodgeBootScript = `(function () {
     var lodgeViewOnLoad = ${lodgeViewOnLoad.toString()};
     var entered = false;
@@ -42,14 +54,39 @@ export const lodgeBootScript = `(function () {
         // Storage may be blocked; the visit then counts as not entered.
     }
     var view = lodgeViewOnLoad(location.pathname, ${JSON.stringify(HOME_HREF)}, entered);
+    var walkViewOnLoad = ${walkViewOnLoad.toString()};
+    var startedHome = location.pathname === ${JSON.stringify(HOME_HREF)};
+    try {
+        var start = sessionStorage.getItem(${JSON.stringify(VISIT_START_KEY)});
+        if (start === null) sessionStorage.setItem(${JSON.stringify(VISIT_START_KEY)}, startedHome ? "home" : "other");
+        else startedHome = start === "home";
+    } catch {
+        // Storage may be blocked; the page of this load then stands for the start of the visit.
+    }
+    var chosen = null;
+    try {
+        chosen = localStorage.getItem(${JSON.stringify(VIEW_KEY)});
+    } catch {
+        // Storage may be blocked; nothing counts as chosen.
+    }
+    var reducedMotion = Boolean(window.matchMedia && window.matchMedia(${JSON.stringify(PREFERS_REDUCED_MOTION_QUERY)}).matches);
+    var walk = walkViewOnLoad(chosen, reducedMotion, Boolean(window.WebGL2RenderingContext), startedHome) === "walk";
     var root = document.documentElement;
-    if (view.outside) {
-        root.setAttribute(${JSON.stringify(LODGE_ATTRIBUTE)}, ${JSON.stringify(LODGE_OUTSIDE)});
+    if (view.outside) root.setAttribute(${JSON.stringify(LODGE_ATTRIBUTE)}, ${JSON.stringify(LODGE_OUTSIDE)});
+    if (walk) root.setAttribute(${JSON.stringify(WALK_ATTRIBUTE)}, ${JSON.stringify(WALK_ON)});
+    if (view.outside || walk) {
         document.addEventListener("click", function (event) {
             if (root.hasAttribute(${JSON.stringify(LODGE_READY_ATTRIBUTE)})) return;
             var target = event.target;
-            if (!target || !target.closest || !target.closest(${JSON.stringify(LODGE_ENTRANCE_SELECTOR)})) return;
+            if (!target || !target.closest) return;
+            // Without React the walk cannot be drawn: either press leads to the info center.
+            if (target.closest(${JSON.stringify(`${WALK_LAYER_SELECTOR} button`)})) {
+                root.removeAttribute(${JSON.stringify(WALK_ATTRIBUTE)});
+                return;
+            }
+            if (!target.closest(${JSON.stringify(LODGE_ENTRANCE_SELECTOR)})) return;
             root.removeAttribute(${JSON.stringify(LODGE_ATTRIBUTE)});
+            root.removeAttribute(${JSON.stringify(WALK_ATTRIBUTE)});
             try {
                 sessionStorage.setItem(${JSON.stringify(LODGE_ENTERED_KEY)}, ${JSON.stringify(LODGE_ENTERED_VALUE)});
             } catch {

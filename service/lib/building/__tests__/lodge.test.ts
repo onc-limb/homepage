@@ -13,6 +13,9 @@ import {
 } from "@/lib/building/lodge"
 import { FLOORS } from "@/lib/building/floors"
 import { HOME_HREF, NAV_ITEMS } from "@/lib/constants"
+import { VIEW_KEY, WALK_ATTRIBUTE, WALK_ON } from "@/lib/walk/view"
+
+import { browserWith, closePage, openPage } from "./boot"
 
 /**
  * Contract tests for the first screen of Home (lib/building/lodge.ts).
@@ -152,5 +155,83 @@ describe("lodgeBootScript", () => {
             document.body.click()
             expect(outside()).toBe(LODGE_OUTSIDE)
         })
+    })
+})
+
+/** Which of the walk and the guidebook a page load shows. Reference: order.md AC-2・AC-3, Issue #416 */
+describe("lodgeBootScript (the walk or the guidebook)", () => {
+    const walk = () => document.documentElement.getAttribute(WALK_ATTRIBUTE)
+    const setBrowser = (settings: Parameters<typeof browserWith>[0] = {}) =>
+        Object.entries(browserWith(settings)).forEach(([name, value]) => vi.stubGlobal(name, value))
+    const block = (storage: "sessionStorage" | "localStorage") =>
+        vi.spyOn(window, storage, "get").mockImplementation(() => {
+            throw new Error("blocked")
+        })
+
+    beforeEach(() => {
+        localStorage.clear()
+        setBrowser()
+    })
+    afterEach(() => {
+        closePage()
+        vi.unstubAllGlobals()
+        vi.restoreAllMocks()
+        localStorage.clear()
+    })
+
+    it.each([
+        ["Home", HOME_HREF, WALK_ON],
+        ["another page", FLOORS[0].url, null],
+    ])("keeps what a visit from %s started with, through reloads and on every page", (_, first, expected) => {
+        for (const path of [first, first, FLOORS[1].url, HOME_HREF, HOME_HREF]) {
+            openPage(path)
+            expect(walk(), path).toBe(expected)
+        }
+        expect(localStorage).toHaveLength(0)
+    })
+
+    it.each([
+        ["guide", HOME_HREF, null],
+        ["walk", FLOORS[0].url, WALK_ON],
+        ["3d", HOME_HREF, WALK_ON],
+        ["3d", FLOORS[0].url, null],
+    ])("starts a new visit with %s kept on %s", (kept, path, expected) => {
+        localStorage.setItem(VIEW_KEY, kept)
+        openPage(path)
+        expect([walk(), localStorage.getItem(VIEW_KEY)]).toEqual([expected, kept])
+    })
+
+    it.each([{ reducedMotion: true }, { webgl2: false }])("starts with the guidebook for %j unless the walk was chosen", (settings) => {
+        setBrowser(settings)
+        openPage(HOME_HREF)
+        expect(walk()).toBeNull()
+        localStorage.setItem(VIEW_KEY, "walk")
+        openPage(HOME_HREF)
+        expect(walk()).toBe(WALK_ON)
+    })
+
+    it("decides by the page and the choice when sessionStorage is blocked", () => {
+        block("sessionStorage")
+        for (const [kept, path, expected] of [
+            [null, HOME_HREF, WALK_ON],
+            [null, FLOORS[0].url, null],
+            ["guide", HOME_HREF, null],
+            ["walk", FLOORS[0].url, WALK_ON],
+        ] as const) {
+            if (kept) localStorage.setItem(VIEW_KEY, kept)
+            openPage(path)
+            expect(walk(), `${kept} on ${path}`).toBe(expected)
+        }
+    })
+
+    it.each([
+        [HOME_HREF, WALK_ON],
+        [FLOORS[0].url, null],
+    ])("decides by the start of the visit when localStorage is blocked (from %s)", (first, expected) => {
+        block("localStorage")
+        for (const path of [first, HOME_HREF]) {
+            openPage(path)
+            expect(walk(), path).toBe(expected)
+        }
     })
 })

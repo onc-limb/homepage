@@ -65,7 +65,7 @@ export default function RootLayout({
             <head>
                 {/* Apply persisted theme before hydration to prevent FOUC. */}
                 <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
-                {/* Decide before hydration whether Home starts on the first screen (the lodge seen from outside). */}
+                {/* Decide before hydration whether Home starts on the first screen, and on the walk or the guidebook. */}
                 <script dangerouslySetInnerHTML={{ __html: lodgeBootScript }} />
             </head>
             <body className="min-h-screen antialiased">
