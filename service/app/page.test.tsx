@@ -338,6 +338,16 @@ describe("home walk (without JavaScript)", () => {
     })
 })
 
+describe("home line for a walk that failed (without JavaScript)", () => {
+    it("has its place read out between Contact and the floor guide, with nothing in it", async () => {
+        const main = await renderMain()
+        const places = main.querySelectorAll<HTMLElement>('[role="status"]')
+        expect(places).toHaveLength(1)
+        expect(places[0].childNodes).toHaveLength(0)
+        expect([precedes(contactLink(main), places[0]), precedes(places[0], main.querySelector(GUIDE)!)]).toEqual([true, true])
+    })
+})
+
 describe("home source", () => {
     it("does not import lib/stats", () => {
         const source = fs.readFileSync(path.resolve(__dirname, "page.tsx"), "utf-8")

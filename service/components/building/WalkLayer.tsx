@@ -11,6 +11,7 @@ import {
     isLodgeEntering,
     isLodgeOutside,
     isWalkOn,
+    leaveLodge,
     showGuide,
     subscribeLodgeView,
     tellWalkFloor,
@@ -37,6 +38,7 @@ export function WalkLayer({ floors }: { floors: readonly WalkFloor[] }) {
                     onGuide={showGuide}
                     onFail={() => fallBackToGuide(Boolean(layer.current?.contains(document.activeElement)))}
                     onFloor={tellWalkFloor}
+                    onLeave={leaveLodge}
                 />
             ) : (
                 // Until React runs the walk, the door to the guidebook still works (lodgeBootScript).

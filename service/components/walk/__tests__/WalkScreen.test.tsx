@@ -11,7 +11,7 @@ import { findFloor, FLOORS, type FloorId } from "@/lib/building/floors"
 import { layoutFloor, type Point } from "@/lib/building/layout"
 import { buildFurniture } from "@/lib/walk/furniture"
 import { buildModel } from "@/lib/walk/model"
-import { buildProps, propInReach } from "@/lib/walk/props"
+import { buildProps, propInReach, type Prop } from "@/lib/walk/props"
 import { readWalkSave } from "@/lib/walk/save"
 import { buildWorld, isBlocked } from "@/lib/walk/world"
 
@@ -127,11 +127,11 @@ const tap = async (point: Point) => {
 }
 const moves = () => controls().filter(({ textContent }) => /^[上下]の階へ/.test(textContent!))
 const stairsOf = (id: FloorId) => dataOf(id).props.find(({ kind }) => kind === "stairs")!
-const openStairs = async () => {
-    const { rect } = stairsOf("1f") // どの階も同じ場所にある
+const openProp = async ({ rect }: Prop) => {
     await tap({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 })
     for (let i = 0; i < 30 && !dialog(); i++) await run(60)
 }
+const openStairs = () => openProp(stairsOf("1f")) // どの階も同じ場所にある
 const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
 // jsdom は focus のたびに 0ms の timer を積むので、流してから画面の timer を数える
 const timersLeft = async () => (await wait(0), vi.getTimerCount())
@@ -279,6 +279,7 @@ describe("window", () => {
             await tap({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 })
             for (let i = 0; i < 30 && !dialog(); i++) await run(60)
             expect(heading()?.textContent).toBe(name)
+            expect(control("外に出る"), name).toBeUndefined()
             expect(moves().map(({ textContent }) => textContent), name).toEqual(kind === "stairs" ? MOVES[id] : [])
             expect([...moves(), control("とじる")!].map(({ dataset }) => dataset.primary), name).toEqual([...moves().map(() => "true"), undefined])
             const labelledBy = dialog()!.getAttribute("aria-labelledby")!
@@ -354,6 +355,39 @@ describe("window", () => {
         await key("keydown", "KeyS")
         await run(5)
         expect(position()).not.toEqual(at)
+    })
+})
+
+describe("going out", () => {
+    const entrance = dataOf("1f").props.find(({ kind }) => kind === "entrance")!
+
+    it("offers it before the closing button only in the window of the entrance", async () => {
+        await mount({ onLeave: vi.fn() })
+        for (const prop of dataOf("1f").props) {
+            await openProp(prop)
+            expect(heading()?.textContent).toBe(prop.name)
+            const buttons = Array.from(dialog()!.querySelectorAll("button"), ({ textContent, dataset }) => [textContent, dataset.primary])
+            const before = prop === entrance ? [["外に出る", "true"]] : prop.kind === "stairs" ? MOVES["1f"].map((text) => [text, "true"]) : []
+            expect(buttons, prop.name).toEqual([...before, ["とじる", undefined]])
+            await click(control("とじる")!)
+        }
+    }, WALK_TIMEOUT)
+
+    it.each([
+        ["when it is taken away", () => {}],
+        ["when the page is hidden before that", () => window.dispatchEvent(new Event("pagehide"))],
+    ])("goes on from the start of 1F with the view of now, not from the door, %s", async (_, before) => {
+        const onLeave = vi.fn()
+        await mount({ onLeave })
+        await openProp(entrance)
+        expect(position()).not.toEqual(START.position)
+        await click(view())
+        await click(control("外に出る")!)
+        expect(onLeave).toHaveBeenCalledTimes(1)
+        await act(async () => void before())
+        await leave()
+        expect(readWalkSave(WORLDS)).toEqual({ floor: "1f", ...START, view: "inside" })
+        expect([dispose.mock.calls.length, frames.size, onGuide.mock.calls.length, onFail.mock.calls.length]).toEqual([1, 0, 0, 0])
     })
 })
 

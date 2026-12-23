@@ -49,6 +49,7 @@ interface WalkScreenProps {
     onGuide(): void
     onFail(): void
     onFloor(floor: FloorId): void // 始まったときと階を移ったときの、今いる階
+    onLeave?(): void // 入口の扉から外へ出る。無ければ出るボタンを出さない
 }
 
 const floorName = (id: FloorId) => `${findFloor(id).label} ${findFloor(id).navName}`
@@ -75,7 +76,7 @@ function Control({ children }: { children: ReactNode }) {
 }
 
 /** 山荘を歩く画面。親の要素いっぱいに広がる。 */
-export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScreenProps) {
+export function WalkScreen({ floors, floor, onGuide, onFail, onFloor, onLeave }: WalkScreenProps) {
     const host = useRef<HTMLDivElement>(null)
     const game = useRef<Game>(null)
     // 読み込みの間に押された視点を、作った game に伝える
@@ -90,6 +91,7 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
     const [cover, setCover] = useState<boolean | null>(null)
     const [arrival, setArrival] = useState("")
     const climb = useRef<(to: FloorId) => void>(null)
+    const leave = useRef<() => void>(null)
     // floors が変わって作り直すときに、階段で移った先の階を floor より優先する
     const standing = useRef<FloorId>(undefined)
 
@@ -114,8 +116,10 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
         let created: Game | undefined
         let shown: FloorId
         let timer: ReturnType<typeof setTimeout> | undefined
+        // 外へ出た後は、扉の前の場所を書き戻さない
+        let left = false
         const keep = () => {
-            if (created) writeWalkSave({ floor: shown, ...created.place(), view: wanted.current! })
+            if (created && !left) writeWalkSave({ floor: shown, ...created.place(), view: wanted.current! })
         }
         window.addEventListener("pagehide", keep)
         // ブラウザーでだけ通る所で読み、three をサーバー側の成果物に入れない
@@ -171,6 +175,11 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
                         open(to, { position: stand, facing: { x: -1, y: 0 } })
                         setArrival(`${floorName(to)}に着きました`)
                     }
+                    leave.current = () => {
+                        const { start } = dataOf(ENTRANCE_FLOOR).world
+                        writeWalkSave({ floor: ENTRANCE_FLOOR, ...start, view: wanted.current! })
+                        left = true
+                    }
                     // 読み込みの catch が届かないので、移るときの例外はここで受ける
                     const attempt = (run: () => void) => {
                         try {
@@ -214,6 +223,7 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
             closed = true
             clearTimeout(timer)
             climb.current = null
+            leave.current = null
             window.removeEventListener("pagehide", keep)
             keep()
             game.current = null
@@ -300,6 +310,14 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
                     moves={opened.kind === "stairs" ? movesFrom(floors, current) : []}
                     onMove={(to) => climb.current?.(to)}
                     onClose={close}
+                    onLeave={
+                        opened.kind === "entrance" && onLeave
+                            ? () => {
+                                  leave.current?.()
+                                  onLeave()
+                              }
+                            : undefined
+                    }
                 />
             ) : null}
             {/* 文と一緒に現れる要素は読み上げられないことがあるので、いつも置く */}

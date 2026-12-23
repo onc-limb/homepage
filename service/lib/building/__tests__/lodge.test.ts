@@ -7,6 +7,7 @@ import {
     LODGE_ENTERED_VALUE,
     LODGE_ENTRANCE_SELECTOR,
     LODGE_OUTSIDE,
+    LODGE_PRESSED_ATTRIBUTE,
     LODGE_READY_ATTRIBUTE,
     lodgeBootScript,
     lodgeViewOnLoad,
@@ -208,6 +209,26 @@ describe("lodgeBootScript (the walk or the guidebook)", () => {
         localStorage.setItem(VIEW_KEY, "walk")
         openPage(HOME_HREF)
         expect(walk()).toBe(WALK_ON)
+    })
+
+    it("keeps the walk by a press on the first screen, and leaves a mark of the press for React", () => {
+        const layer = document.body.appendChild(document.createElement("button"))
+        layer.dataset.part = "lodge-entrance"
+        openPage(HOME_HREF)
+        const pressed = () => document.documentElement.hasAttribute(LODGE_PRESSED_ATTRIBUTE)
+        expect([outside(), walk(), pressed()]).toEqual([LODGE_OUTSIDE, WALK_ON, false])
+        layer.click()
+        layer.remove()
+        expect([outside(), walk(), pressed()]).toEqual([null, WALK_ON, true])
+        expect(sessionStorage.getItem(LODGE_ENTERED_KEY)).toBe(LODGE_ENTERED_VALUE)
+    })
+
+    it.each([
+        [HOME_HREF, false],
+        [FLOORS[0].url, true],
+    ])("leaves Home to React from the start only in a document of another page (%s)", (path, ready) => {
+        openPage(path)
+        expect(document.documentElement.hasAttribute(LODGE_READY_ATTRIBUTE)).toBe(ready)
     })
 
     it("decides by the page and the choice when sessionStorage is blocked", () => {

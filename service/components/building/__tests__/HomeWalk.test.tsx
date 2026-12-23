@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, type ComponentProps, type ReactElement, type ReactNode } from "react"
+import { act, StrictMode, type ComponentProps, type ReactElement, type ReactNode } from "react"
 import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -11,7 +11,7 @@ import { LODGE_HEADING_ID } from "@/lib/building/lodge"
 import { VIEW_KEY, WALK_ATTRIBUTE, WALK_ON } from "@/lib/walk/view"
 
 /**
- * Home と歩く画面の切り替えの contract tests. Reference: order.md AC-3〜AC-12, Issue #416
+ * Home と歩く画面の切り替えの contract tests. Reference: order.md AC-3〜AC-12 と、続きの AC-2〜AC-10, Issue #416
  * head のスクリプトと app/page.tsx の Home をそのまま動かし、描画（scene.ts）だけを偽物にする。
  */
 
@@ -73,6 +73,16 @@ const climbTo2F = async () => {
     await click(button("調べる（階段）"))
     await click(button("上の階へ（2F 経歴・技術）"))
 }
+// 歩かずに入口の扉に手が届く所から始める
+const standAtDoor = () =>
+    sessionStorage.setItem("onclimb-walk", JSON.stringify({ floor: "1f", position: { x: 741, y: 260 }, facing: { x: 1, y: 0 }, view: "inside" }))
+const leaveByDoor = async () => {
+    await click(Array.from(layer().querySelectorAll("button")).find(({ textContent }) => textContent?.startsWith("調べる"))!)
+    await click(button("外に出る"))
+}
+const FAILURE = "3D を表示できなかったので、攻略本を開きました"
+const failure = () => find('main [role="status"]')
+const READ_OUT_MS = 1000 // 一言は、案内所が操作できるようになってから入る
 const drawn = () => createScene.mock.lastCall![1]
 const choice = () => localStorage.getItem(VIEW_KEY)
 /** What is selected in the info center: the floor, the room and the search. */
@@ -211,6 +221,113 @@ describe("switching", () => {
     })
 })
 
+describe("going out by the door", () => {
+    it("shows the first screen alone and focused, and enters again at the start of 1F with the view of before", async () => {
+        openPage("/")
+        await show(home)
+        await enter()
+        const { start } = drawn()
+        await show(OTHER_PAGE)
+        standAtDoor()
+        await show(home)
+        expect(drawn().start).not.toMatchObject(start)
+        const before = selected()
+
+        await leaveByDoor()
+        expectTop("outside")
+        expect([document.activeElement, stage(), choice()]).toEqual([entrance(), null, null])
+        createScene.mock.results.forEach(({ value }) => expect(value.dispose).toHaveBeenCalledTimes(1))
+
+        await enter()
+        expectTop("walk")
+        expect(drawn().start).toMatchObject(start)
+        expect(button("視点: 一人称")).toBeDefined()
+        expect([document.activeElement, selected(), choice()]).toEqual([stage(), before, null])
+    })
+
+    it.each([
+        ["a reload", async () => {
+            await act(async () => root!.unmount())
+            root = undefined
+            openPage("/")
+        }],
+        ["another page", async () => {
+            await show(OTHER_PAGE)
+            expect([container.querySelectorAll("[inert]").length, html.style.overflow]).toEqual([0, ""])
+            await wait(0)
+        }],
+    ])("shows the walk, as after 「外から見る」, when Home comes back after %s", async (_, move) => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {})
+        standAtDoor()
+        openPage("/")
+        await show(home)
+        await enter()
+        await leaveByDoor()
+        await move()
+        await show(home)
+        expectTop("walk")
+        expect(drawn().start).not.toMatchObject({ position: { x: 741, y: 260 } })
+        expect(error).not.toHaveBeenCalled()
+    })
+})
+
+describe("the line about a walk that failed", () => {
+    it.each([
+        ["loading", () => load.mockRejectedValue(new Error("offline"))],
+        ["drawing", () => createScene.mockImplementation(() => { throw new Error("no WebGL") })],
+    ])("comes into a place that was there before, once the guidebook can be used, after each failure of %s", async (_, fail) => {
+        vi.spyOn(console, "error").mockImplementation(() => {})
+        fail()
+        openPage("/")
+        await show(home)
+        const place = failure()
+        const expectTold = async () => {
+            expectTop("guide")
+            expect(place.textContent, "not with the switch").toBe("")
+            const stored = [{ ...localStorage }, { ...sessionStorage }]
+            await wait(READ_OUT_MS)
+            expect([failure(), place.textContent]).toEqual([place, FAILURE])
+            expect([{ ...localStorage }, { ...sessionStorage }], "kept nowhere").toEqual(stored)
+        }
+        await enter()
+        await expectTold()
+        await toWalk()
+        await expectTold()
+    })
+
+    it("goes away with the walk that opens after a failure, and stays away for 「攻略本」", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {})
+        createScene.mockImplementationOnce(() => { throw new Error("no WebGL") })
+        openPage("/")
+        await show(home)
+        await enter()
+        await wait(READ_OUT_MS)
+        expect(failure().textContent).toBe(FAILURE)
+        await toWalk()
+        expectTop("walk")
+        expect(failure().textContent).toBe("")
+        await toGuide()
+        await wait(READ_OUT_MS)
+        expectTop("guide")
+        expect(failure().textContent).toBe("")
+    })
+
+    it.each<[string, string, Parameters<typeof browserWith>[0]]>([
+        ["a visit from another page", "/1f", {}],
+        ["reduced motion", "/", { reducedMotion: true }],
+        ["no WebGL2", "/", { webgl2: false }],
+    ])("does not come when the guidebook is there from the start by %s", async (_, first, settings) => {
+        setBrowser(settings)
+        openPage(first)
+        await show(OTHER_PAGE)
+        await show(home)
+        if (first === "/") await enter()
+        await wait(READ_OUT_MS)
+        expectTop("guide")
+        expect(failure().textContent).toBe("")
+    })
+})
+
 describe("when the walk cannot be drawn", () => {
     it.each([
         ["loading", null, () => load.mockRejectedValue(new Error("offline"))],
@@ -280,6 +397,25 @@ describe("leaving Home and coming back", () => {
         expectTop("walk")
         expect(drawn()).toMatchObject({ model: { labels: model.labels }, start })
         expect(button("視点: 一人称")).toBeDefined()
+        expect(document.activeElement).toBe(stage())
+    })
+
+    it.each([
+        ["/", "walk"],
+        ["/1f", "walk"],
+        ["/", "guide"],
+    ] as const)("moves the focus by a move inside the site only to the walk (from %s with %s)", async (first, view) => {
+        localStorage.setItem(VIEW_KEY, view)
+        openPage(first)
+        if (first === "/") {
+            await show(home)
+            expect(document.activeElement, "first opened").toBe(document.body)
+        }
+        await show(OTHER_PAGE)
+        await wait(0)
+        await show(home)
+        expectTop(view)
+        expect(document.activeElement).toBe(view === "walk" ? stage() : document.body)
     })
 
     it("does not go on with the motion of entering that was left", async () => {
@@ -292,35 +428,113 @@ describe("leaving Home and coming back", () => {
         await show(home)
         expectTop("walk")
         expect(entrance().style.opacity).toBe("")
-        expect(document.activeElement).toBe(document.body)
+        expect(document.activeElement).toBe(stage())
     })
 })
 
 describe("the HTML before React", () => {
     const serve = () => (container.innerHTML = renderToString(<Site>{home}</Site>))
 
-    it("opens the guidebook by a press on the first screen or on 「攻略本」, and keeps no choice", async () => {
+    const onRecoverableError = vi.fn()
+    const hydrate = async (isStrict = false) => {
+        const page = <Site>{home}</Site>
+        await act(async () => void (root = hydrateRoot(container, isStrict ? <StrictMode>{page}</StrictMode> : page, { onRecoverableError })))
+        await settle()
+    }
+    const views = () => [html.getAttribute("data-lodge"), html.getAttribute(WALK_ATTRIBUTE)]
+
+    it("keeps the walk by a press on the first screen, opens the guidebook by 「攻略本」, and keeps no choice", async () => {
         serve()
-        for (const [target, lodge] of [[entrance(), "outside"], [button("攻略本", layer()), null]] as const) {
+        const guidebook = find("main").innerHTML
+        for (const lodge of ["outside", null]) {
             openPage("/")
-            expect([html.getAttribute("data-lodge"), html.getAttribute(WALK_ATTRIBUTE)]).toEqual([lodge, WALK_ON])
-            target.click()
+            expect(views()).toEqual([lodge, WALK_ON])
+            if (lodge) entrance().click()
+            expect(views()).toEqual([null, WALK_ON])
+            expect(layer().textContent).toContain("山荘の扉を開けています…")
+            button("攻略本", layer()).click()
             expectTop("guide")
-            expect(choice()).toBeNull()
+            expect([choice(), find("main").innerHTML]).toEqual([null, guidebook])
         }
     })
 
-    it("becomes the walk after a reload inside the lodge, with the door shown and the focus left alone", async () => {
+    it.each([false, true])("goes on to the walk, focused, after an early press on the first screen (StrictMode: %s)", async (isStrict) => {
+        openPage("/")
+        serve()
+        entrance().click()
+        await hydrate(isStrict)
+        expectTop("walk")
+        expect([createScene.mock.calls.length, document.activeElement, choice()]).toEqual([1, stage(), null])
+        expect(onRecoverableError).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ["the first screen, with reduced motion", true, () => entrance().click()],
+        ["the first screen and then 「攻略本」", false, () => [entrance(), button("攻略本", layer())].forEach((target) => target.click())],
+    ])("stays in the guidebook after early presses on %s", async (_, reducedMotion, press) => {
+        setBrowser({ reducedMotion })
+        openPage("/")
+        serve()
+        press()
+        expectTop("guide")
+        await hydrate()
+        await wait(READ_OUT_MS)
+        expectTop("guide")
+        expect([stage(), document.activeElement, choice(), failure().textContent]).toEqual([null, document.body, null, ""])
+    })
+
+    it.each([false, true])("becomes the walk after a reload inside the lodge, with the door shown and the focus left alone (StrictMode: %s)", async (isStrict) => {
         openPage("/")
         serve()
         entrance().click()
         openPage("/")
-        const onRecoverableError = vi.fn()
-        await act(async () => void (root = hydrateRoot(container, <Site>{home}</Site>, { onRecoverableError })))
-        await settle()
+        await hydrate(isStrict)
         expectTop("walk")
         expect([createScene.mock.calls.length, document.activeElement]).toEqual([1, document.body])
         expect(button("山荘を歩く").closest(".hidden, .invisible")).toBeNull()
         expect(onRecoverableError).not.toHaveBeenCalled()
+    })
+})
+
+describe("the new switches mixed with the ones before", () => {
+    it("locks only what is under the top from an early press on", async () => {
+        standAtDoor()
+        openPage("/")
+        container.innerHTML = renderToString(<Site>{home}</Site>)
+        entrance().click()
+        await act(async () => void (root = hydrateRoot(container, <Site>{home}</Site>)))
+        await settle()
+        expectTop("walk")
+        await leaveByDoor()
+        expectTop("outside")
+        await enter()
+        expectTop("walk")
+        await toGuide()
+        expectTop("guide")
+        await click(button("外から見る"))
+        expectTop("outside")
+        await enter()
+        expectTop("guide")
+    })
+
+    it("locks only what is under the top from a failure on, and nothing on another page", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {})
+        createScene.mockImplementationOnce(() => { throw new Error("no WebGL") })
+        standAtDoor()
+        openPage("/")
+        await show(home)
+        await enter()
+        await wait(READ_OUT_MS)
+        expectTop("guide")
+        await click(button("外から見る"))
+        expectTop("outside")
+        await enter()
+        expectTop("guide")
+        await toWalk()
+        expectTop("walk")
+        await leaveByDoor()
+        expectTop("outside")
+        await show(OTHER_PAGE)
+        expect([container.querySelectorAll("[inert]").length, html.style.overflow]).toEqual([0, ""])
     })
 })
