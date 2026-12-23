@@ -4,7 +4,7 @@ import { useRef, useSyncExternalStore } from "react"
 
 import { DoorButton } from "@/components/ds/DoorButton"
 import { MUTED_PROSE } from "@/components/ds/text-styles"
-import { WalkScreen, type WalkFloor } from "@/components/walk/WalkScreen"
+import { WALK_LOADING_LINE, WalkScreen, type WalkFloor } from "@/components/walk/WalkScreen"
 
 import {
     fallBackToGuide,
@@ -41,7 +41,7 @@ export function WalkLayer({ floors }: { floors: readonly WalkFloor[] }) {
             ) : (
                 // Until React runs the walk, the door to the guidebook still works (lodgeBootScript).
                 <div className="flex h-full flex-col items-center justify-center gap-ds-2">
-                    <p className={MUTED_PROSE}>山荘の扉を開けています…</p>
+                    <p className={MUTED_PROSE}>{WALK_LOADING_LINE}</p>
                     <DoorButton onClick={showGuide}>攻略本</DoorButton>
                 </div>
             )}

@@ -229,6 +229,22 @@ describe("when the walk cannot be drawn", () => {
         expect([document.activeElement, stage(), choice()]).toEqual([heading(), null, kept])
     })
 
+    it("gives the scrolling back for the guidebook under the fading first screen when loading fails that late", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {})
+        let fail = (_: Error) => {}
+        load.mockReturnValue(new Promise<void>((_, reject) => (fail = reject)))
+        openPage("/")
+        await show(home)
+        await click(entrance())
+        await wait(LODGE_FADE_START_MS)
+        expectTop("outside")
+        fail(new Error("offline"))
+        await settle()
+        expect([html.getAttribute(WALK_ATTRIBUTE), html.style.overflow]).toEqual([null, ""])
+        await wait(LODGE_ENTER_MS - LODGE_FADE_START_MS)
+        expectTop("guide")
+    })
+
     it("shows the guidebook, unlocked and focused, when drawing fails while the walk is on top", async () => {
         vi.spyOn(console, "error").mockImplementation(() => {})
         let finish = () => {}
@@ -276,6 +292,7 @@ describe("leaving Home and coming back", () => {
         await show(home)
         expectTop("walk")
         expect(entrance().style.opacity).toBe("")
+        expect(document.activeElement).toBe(document.body)
     })
 })
 

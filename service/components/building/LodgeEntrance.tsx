@@ -88,6 +88,7 @@ export function LodgeEntrance() {
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const fadeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const lock = useRef<PageLock | undefined>(undefined)
+    const fading = useRef(false)
 
     useEffect(() => {
         const node = layer.current
@@ -112,6 +113,8 @@ export function LodgeEntrance() {
         const top = outside ? layer.current : walkLayer
         const current = top ? lockPage(top) : undefined
         lock.current = current
+        // The walk failed while the first screen fades over it: the guidebook is about to show.
+        if (fading.current && !walk) current?.releaseScroll()
         // The cleanup of the locked state has run before this: what takes the focus is no longer inert.
         if (takeFocusOnShow()) {
             if (outside) layer.current?.focus()
@@ -127,6 +130,7 @@ export function LodgeEntrance() {
     const finish = () => {
         timer.current = undefined
         fadeTimer.current = undefined
+        fading.current = false
         markLodgeEntered()
         focusNextShown()
         // Outside goes first, so that the walk stays in place between the two.
@@ -144,6 +148,7 @@ export function LodgeEntrance() {
         // The scrollbar comes back while the layer is still opaque, so the info center does not shift in view.
         // The walk keeps the page still.
         fadeTimer.current = setTimeout(() => {
+            fading.current = true
             if (!isWalkOn()) lock.current?.releaseScroll()
         }, LODGE_FADE_START_MS)
         timer.current = setTimeout(finish, LODGE_ENTER_MS)
