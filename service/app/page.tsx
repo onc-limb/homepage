@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { HomeInfoCenter } from "@/components/building/HomeInfoCenter"
 import { LodgeEntrance } from "@/components/building/LodgeEntrance"
 import { WalkDoor } from "@/components/building/WalkDoor"
+import { WalkFailure } from "@/components/building/WalkFailure"
 import { WalkLayer } from "@/components/building/WalkLayer"
 import { CONTACT_DOOR } from "@/components/ds/contact-door"
 import { DoorButton } from "@/components/ds/DoorButton"
@@ -65,6 +66,7 @@ export default async function TopPage() {
                             お仕事のご相談、技術的なご相談・壁打ちを受け付けています
                         </span>
                     </p>
+                    <WalkFailure />
                     <div className="mt-ds-4">
                         <HomeInfoCenter layouts={layouts} guides={guides} searches={runSearches(entries)} />
                     </div>

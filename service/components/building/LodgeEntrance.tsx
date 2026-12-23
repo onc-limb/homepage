@@ -12,7 +12,7 @@ import {
 } from "@/components/ds/motion-styles"
 import { PAGE_TITLE } from "@/components/ds/page-styles"
 import { MUTED_PROSE } from "@/components/ds/text-styles"
-import { LODGE_HEADING_ID, LODGE_READY_ATTRIBUTE } from "@/lib/building/lodge"
+import { LODGE_HEADING_ID, LODGE_PRESSED_ATTRIBUTE, LODGE_READY_ATTRIBUTE } from "@/lib/building/lodge"
 import { LODGE_NAME } from "@/lib/seo"
 import { WALK_LAYER_SELECTOR } from "@/lib/walk/view"
 
@@ -89,11 +89,21 @@ export function LodgeEntrance() {
     const fadeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const lock = useRef<PageLock | undefined>(undefined)
     const fading = useRef(false)
+    const arrived = useRef(false)
 
     useEffect(() => {
         const node = layer.current
+        const root = document.documentElement
+        // Once: in React's development double run, the second would take the mark of the first for a move.
+        if (!arrived.current) {
+            arrived.current = true
+            // A move inside the site (React was running) or an early press goes on with the keys on the walk.
+            const moved = root.hasAttribute(LODGE_READY_ATTRIBUTE) || root.hasAttribute(LODGE_PRESSED_ATTRIBUTE)
+            if (moved && isWalkOn() && !isLodgeOutside()) focusNextShown()
+            root.removeAttribute(LODGE_PRESSED_ATTRIBUTE)
+        }
         // From here a press is React's: the boot script's fallback (enter without motion) stands down.
-        document.documentElement.setAttribute(LODGE_READY_ATTRIBUTE, "")
+        root.setAttribute(LODGE_READY_ATTRIBUTE, "")
         return () => {
             clearTimeout(timer.current)
             clearTimeout(fadeTimer.current)
@@ -116,7 +126,8 @@ export function LodgeEntrance() {
         // The walk failed while the first screen fades over it: the guidebook is about to show.
         if (fading.current && !walk) current?.releaseScroll()
         // The cleanup of the locked state has run before this: what takes the focus is no longer inert.
-        if (takeFocusOnShow()) {
+        // While hydrating, the values are still the server's: the mark waits for those of <html>.
+        if (outside === isLodgeOutside() && walk === isWalkOn() && takeFocusOnShow()) {
             if (outside) layer.current?.focus()
             else if (walkLayer) walkLayer.querySelector<HTMLElement>('[role="application"]')?.focus({ preventScroll: true })
             else document.getElementById(LODGE_HEADING_ID)?.focus()
@@ -161,7 +172,14 @@ export function LodgeEntrance() {
             data-part="lodge-entrance"
             className={LAYER}
             style={entering ? FADING : undefined}
-            onClick={enter}
+            // The first screen comes up under the press on 「外に出る」 or 「外から見る」: the second click of a double
+            // click and a held Enter are not a wish to go back in.
+            onClick={(event) => {
+                if (event.detail < 2) enter()
+            }}
+            onKeyDown={(event) => {
+                if (event.repeat) event.preventDefault()
+            }}
         >
             <span className={PAGE_TITLE}>{LODGE_NAME}</span>
             <LodgeExterior entering={entering} />

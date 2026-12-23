@@ -71,7 +71,7 @@ export function takeFocusOnShow(): boolean {
     return take
 }
 
-/** 「外から見る」: back to the first screen, with the focus on it. */
+/** 「外から見る」 and 「外に出る」: back to the first screen, with the focus on it. */
 export function leaveLodge(): void {
     focusNextShown()
     setLodgeOutside(true)
@@ -85,10 +85,19 @@ function keepChoice(view: WalkView): void {
     }
 }
 
+// Kept for this page alone, never stored: a reload forgets that the walk failed.
+let walkFailed = false
+
+/** Whether the info center is to say that it was opened because the walk failed. */
+export function isWalkFailureShown(): boolean {
+    return walkFailed && !isLodgeOutside()
+}
+
 /** 「山荘を歩く」. */
 export function showWalk(): void {
     keepChoice("walk")
     focusNextShown()
+    walkFailed = false
     setWalk(true)
 }
 
@@ -104,6 +113,7 @@ export function showGuide(): void {
 /** The walk cannot be drawn: the guidebook, without touching what the visitor chose. */
 export function fallBackToGuide(takeFocus: boolean): void {
     if (takeFocus) focusNextShown()
+    walkFailed = true
     setWalk(false)
 }
 

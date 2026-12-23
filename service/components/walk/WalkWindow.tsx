@@ -14,10 +14,11 @@ interface WalkWindowProps {
     moves: readonly { floor: FloorId; text: string }[] // 階段の窓だけが持つ
     onMove(floor: FloorId): void
     onClose(): void
+    onLeave?(): void // 入口の扉の窓だけが持つ
 }
 
 /** 調べた物の窓。上のボタンを使い続けられるように、モーダルにはしない。 */
-export function WalkWindow({ prop: { name, description, papers, link }, moves, onMove, onClose }: WalkWindowProps) {
+export function WalkWindow({ prop: { name, description, papers, link }, moves, onMove, onClose, onLeave }: WalkWindowProps) {
     const headingId = useId()
     const heading = useRef<HTMLHeadingElement>(null)
 
@@ -59,6 +60,11 @@ export function WalkWindow({ prop: { name, description, papers, link }, moves, o
                         {text}
                     </DoorButton>
                 ))}
+                {onLeave ? (
+                    <DoorButton onClick={onLeave} primary>
+                        外に出る
+                    </DoorButton>
+                ) : null}
                 <DoorButton onClick={onClose}>とじる</DoorButton>
             </div>
         </div>

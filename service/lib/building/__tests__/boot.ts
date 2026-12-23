@@ -1,4 +1,4 @@
-import { LODGE_ATTRIBUTE, LODGE_READY_ATTRIBUTE, lodgeBootScript } from "@/lib/building/lodge"
+import { LODGE_ATTRIBUTE, LODGE_PRESSED_ATTRIBUTE, LODGE_READY_ATTRIBUTE, lodgeBootScript } from "@/lib/building/lodge"
 import { WALK_ATTRIBUTE } from "@/lib/walk/view"
 
 let listeners: Parameters<typeof document.addEventListener>[] = []
@@ -8,7 +8,8 @@ export function closePage() {
     // A listener left from an earlier boot would answer a press that the boot under test does not listen to.
     listeners.forEach((args) => document.removeEventListener(...args))
     listeners = []
-    for (const name of [LODGE_ATTRIBUTE, LODGE_READY_ATTRIBUTE, WALK_ATTRIBUTE]) document.documentElement.removeAttribute(name)
+    const attributes = [LODGE_ATTRIBUTE, LODGE_PRESSED_ATTRIBUTE, LODGE_READY_ATTRIBUTE, WALK_ATTRIBUTE]
+    attributes.forEach((name) => document.documentElement.removeAttribute(name))
     document.documentElement.style.overflow = ""
 }
 

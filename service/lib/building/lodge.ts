@@ -23,7 +23,10 @@ export const LODGE_ENTERED_KEY = "onclimb-lodge-entered"
 export const LODGE_ENTERED_VALUE = "1"
 // Set on <html> by LodgeEntrance once React runs it. Until then, lodgeBootScript lets a press on the layer
 // enter at once (no motion), so that a visitor whose scripts fail to load is not kept outside.
+// A document loaded on another page has it from lodgeBootScript: only React can bring Home there.
 export const LODGE_READY_ATTRIBUTE = "data-lodge-ready"
+// Set by a press on the first screen before React runs, for a visitor of the walk: React then focuses the walk.
+export const LODGE_PRESSED_ATTRIBUTE = "data-lodge-pressed"
 export const LODGE_ENTRANCE_SELECTOR = '[data-part="lodge-entrance"]'
 // The id of the heading of the info center: the focus moves here when the lodge is entered.
 export const LODGE_HEADING_ID = "lodge-heading"
@@ -79,14 +82,15 @@ export const lodgeBootScript = `(function () {
             if (root.hasAttribute(${JSON.stringify(LODGE_READY_ATTRIBUTE)})) return;
             var target = event.target;
             if (!target || !target.closest) return;
-            // Without React the walk cannot be drawn: either press leads to the info center.
+            // Without React the walk cannot be drawn: 「攻略本」 leads to the info center.
             if (target.closest(${JSON.stringify(`${WALK_LAYER_SELECTOR} button`)})) {
                 root.removeAttribute(${JSON.stringify(WALK_ATTRIBUTE)});
                 return;
             }
             if (!target.closest(${JSON.stringify(LODGE_ENTRANCE_SELECTOR)})) return;
             root.removeAttribute(${JSON.stringify(LODGE_ATTRIBUTE)});
-            root.removeAttribute(${JSON.stringify(WALK_ATTRIBUTE)});
+            // The walk stays on: React may still come, and 「攻略本」 is there if it does not.
+            if (root.hasAttribute(${JSON.stringify(WALK_ATTRIBUTE)})) root.setAttribute(${JSON.stringify(LODGE_PRESSED_ATTRIBUTE)}, "");
             try {
                 sessionStorage.setItem(${JSON.stringify(LODGE_ENTERED_KEY)}, ${JSON.stringify(LODGE_ENTERED_VALUE)});
             } catch {
@@ -95,6 +99,8 @@ export const lodgeBootScript = `(function () {
         }, true);
     }
     if (view.markEntered) {
+        // Home of this document can only be put on screen by React, so it counts as running already.
+        root.setAttribute(${JSON.stringify(LODGE_READY_ATTRIBUTE)}, "");
         try {
             sessionStorage.setItem(${JSON.stringify(LODGE_ENTERED_KEY)}, ${JSON.stringify(LODGE_ENTERED_VALUE)});
         } catch {
