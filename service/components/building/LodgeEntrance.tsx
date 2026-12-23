@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react"
+import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react"
 
 import { FOCUS_RING_INSET } from "@/components/ds/focus-styles"
 import { LodgeExterior } from "@/components/ds/LodgeExterior"
@@ -14,8 +14,19 @@ import { PAGE_TITLE } from "@/components/ds/page-styles"
 import { MUTED_PROSE } from "@/components/ds/text-styles"
 import { LODGE_HEADING_ID, LODGE_READY_ATTRIBUTE } from "@/lib/building/lodge"
 import { LODGE_NAME } from "@/lib/seo"
+import { WALK_LAYER_SELECTOR } from "@/lib/walk/view"
 
-import { isLodgeOutside, markLodgeEntered, setLodgeOutside, subscribeLodgeView, takeFocusOnShow } from "./lodge-view"
+import {
+    focusNextShown,
+    isLodgeEntering,
+    isLodgeOutside,
+    isWalkOn,
+    markLodgeEntered,
+    setLodgeEntering,
+    setLodgeOutside,
+    subscribeLodgeView,
+    takeFocusOnShow,
+} from "./lodge-view"
 
 const LINE = "建物を押すと、中に入ります"
 
@@ -64,16 +75,20 @@ function lockPage(layer: HTMLElement): PageLock {
 /**
  * The first screen of Home: the title, the lodge seen from outside and one line, all in one button.
  * Pressing it zooms to the door, opens it and fades; then the attribute goes, the visit is marked, and the
- * focus moves to the heading of the info center. With prefers-reduced-motion it switches at once.
+ * focus moves to the walk or to the heading of the info center. With prefers-reduced-motion it switches at once.
+ *
+ * The inert page and the stopped scrolling are decided here alone, for the first screen and the walk: two owners
+ * would undo each other's lock.
  */
 export function LodgeEntrance() {
     const outside = useSyncExternalStore(subscribeLodgeView, isLodgeOutside, () => false)
-    const [entering, setEntering] = useState(false)
+    const entering = useSyncExternalStore(subscribeLodgeView, isLodgeEntering, () => false)
+    const walk = useSyncExternalStore(subscribeLodgeView, isWalkOn, () => false)
     const layer = useRef<HTMLButtonElement>(null)
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const fadeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const lock = useRef<PageLock | undefined>(undefined)
-    const justEntered = useRef(false)
+    const fading = useRef(false)
 
     useEffect(() => {
         const node = layer.current
@@ -82,6 +97,7 @@ export function LodgeEntrance() {
         return () => {
             clearTimeout(timer.current)
             clearTimeout(fadeTimer.current)
+            setLodgeEntering(false)
             // Left Home while outside (「外から見る」 then a back button): coming back inside the site starts inside.
             // Checked after the commit, so that React's development double run of effects keeps the layer.
             setTimeout(() => {
@@ -93,30 +109,33 @@ export function LodgeEntrance() {
     }, [])
 
     useEffect(() => {
-        if (outside) {
-            if (!layer.current) return undefined
-            const current = lockPage(layer.current)
-            lock.current = current
-            if (takeFocusOnShow()) layer.current.focus()
-            return () => {
-                current.release()
-                lock.current = undefined
-            }
+        const walkLayer = walk ? document.querySelector<HTMLElement>(WALK_LAYER_SELECTOR) : null
+        const top = outside ? layer.current : walkLayer
+        const current = top ? lockPage(top) : undefined
+        lock.current = current
+        // The walk failed while the first screen fades over it: the guidebook is about to show.
+        if (fading.current && !walk) current?.releaseScroll()
+        // The cleanup of the locked state has run before this: what takes the focus is no longer inert.
+        if (takeFocusOnShow()) {
+            if (outside) layer.current?.focus()
+            else if (walkLayer) walkLayer.querySelector<HTMLElement>('[role="application"]')?.focus({ preventScroll: true })
+            else document.getElementById(LODGE_HEADING_ID)?.focus()
         }
-        // The cleanup of the locked state has run before this: the heading is no longer inert.
-        if (justEntered.current) {
-            justEntered.current = false
-            document.getElementById(LODGE_HEADING_ID)?.focus()
+        return () => {
+            current?.release()
+            lock.current = undefined
         }
-    }, [outside])
+    }, [outside, walk])
 
     const finish = () => {
         timer.current = undefined
         fadeTimer.current = undefined
+        fading.current = false
         markLodgeEntered()
-        justEntered.current = true
-        setEntering(false)
+        focusNextShown()
+        // Outside goes first, so that the walk stays in place between the two.
         setLodgeOutside(false)
+        setLodgeEntering(false)
     }
 
     const enter = () => {
@@ -125,9 +144,13 @@ export function LodgeEntrance() {
             finish()
             return
         }
-        setEntering(true)
+        setLodgeEntering(true)
         // The scrollbar comes back while the layer is still opaque, so the info center does not shift in view.
-        fadeTimer.current = setTimeout(() => lock.current?.releaseScroll(), LODGE_FADE_START_MS)
+        // The walk keeps the page still.
+        fadeTimer.current = setTimeout(() => {
+            fading.current = true
+            if (!isWalkOn()) lock.current?.releaseScroll()
+        }, LODGE_FADE_START_MS)
         timer.current = setTimeout(finish, LODGE_ENTER_MS)
     }
 

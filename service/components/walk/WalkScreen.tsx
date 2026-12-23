@@ -33,6 +33,8 @@ const VIEWS: Record<View, { name: string; next: View; guide: string }> = {
 }
 const EXAMINE_GUIDE = "手の届く物は、Enter・スペース・E で調べます。"
 const OPEN_KEYS = ["Enter", "NumpadEnter", "Space", "KeyE"]
+/** Home の層も、React が動くまで同じ文を出す。 */
+export const WALK_LOADING_LINE = "山荘の扉を開けています…"
 const SCROLL_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"]
 
 export interface WalkFloor {
@@ -279,7 +281,7 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
                 <div className="flex flex-col items-center gap-ds-2 text-ds-sm text-ds-fg-muted">
                     {loading ? (
                         <p role="status" className="bg-ds-bg p-ds-2">
-                            山荘の扉を開けています…
+                            {WALK_LOADING_LINE}
                         </p>
                     ) : null}
                     {guided && !opened ? <p className="bg-ds-bg p-ds-2">行きたい場所や物をタップ（矢印キーでも歩けます）</p> : null}
