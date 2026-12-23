@@ -4,11 +4,14 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { SceneOptions } from "@/components/walk/scene"
-import { FLOORS } from "@/lib/building/floors"
-import { projectTopDown } from "@/lib/building/layout"
+import { FLOORS, findFloor } from "@/lib/building/floors"
+import { layoutFloor, projectTopDown } from "@/lib/building/layout"
+import { buildFurniture } from "@/lib/walk/furniture"
+import { buildProps } from "@/lib/walk/props"
+import { itemBoxes } from "@/lib/walk/shapes"
 
 /**
- * /design の WalkScene の見本の contract tests. Reference: order.md AC-7, Issue #411
+ * /design の WalkScene の見本の contract tests. Reference: order.md AC-7, Issue #411 / AC-8, Issue #412
  * 描画（components/walk/scene）は丸ごと偽物にし、見本が渡す引数・片付け・失敗の扱いを確かめる。
  */
 
@@ -122,6 +125,36 @@ describe("WalkScene sample", () => {
         await choose("歩くときの近さ")
         expect(drawn()).toMatchObject({ viewLength: 350, center: drawn().start.position })
         expect(createScene.mock.calls.length - dispose.mock.calls.length).toBe(1)
+    })
+
+    it.each(FLOORS)("shows the props and the furniture of $id, and the labels of the props only at the walking distance", async ({ id, label }) => {
+        await toggle()
+        await choose(label)
+        await choose("全体")
+        const whole = drawn().model
+        await choose("歩くときの近さ")
+        const near = drawn().model
+
+        expect(whole.propLabels).toEqual([])
+        // 部屋ごとに 1 つと階段。1F は机・本棚・額・受付・案内人の PC・入口の扉と階段
+        expect(near.propLabels).toHaveLength(id === "1f" ? 7 : near.labels.length + 1)
+        expect(near.propLabels.map(({ text }) => text)).toContain("階段")
+        expect(near.labels).toEqual(whole.labels)
+        // 敷物の色は家具だけが使う
+        expect(whole.boxes.filter(({ color }) => color === "--ds-map-rug")).not.toEqual([])
+        expect(near.boxes).toEqual(whole.boxes)
+    })
+
+    it("furnishes 1F, with a desk, a bookshelf and frames in the profile room", async () => {
+        // 1F の部屋と物の場所は、紙が無くても変わらない
+        const layout = layoutFloor(findFloor("1f"), [])
+        const props = buildProps(layout, [])
+        const profile = props.filter(({ kind }) => ["desk", "bookshelf", "frame"].includes(kind))
+        expect(profile).toHaveLength(3)
+        await toggle()
+        const { boxes } = drawn().model
+        for (const prop of profile) expect(boxes, prop.kind).toEqual(expect.arrayContaining(itemBoxes([prop], [])))
+        expect(boxes).toEqual(expect.arrayContaining(itemBoxes(props, buildFurniture(layout, props))))
     })
 
     it("does not draw when it is closed while loading", async () => {

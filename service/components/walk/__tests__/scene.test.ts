@@ -6,13 +6,16 @@ import { parseColorTokens, readSpec } from "@/lib/__tests__/design-system-spec"
 import { getEntries } from "@/lib/building/entries"
 import { FLOORS, findFloor, type FloorId } from "@/lib/building/floors"
 import { layoutFloor, projectTopDown, type Point } from "@/lib/building/layout"
-import { buildModel, type Box } from "@/lib/walk/model"
+import { buildFurniture } from "@/lib/walk/furniture"
+import { buildModel, type Box, type Label } from "@/lib/walk/model"
+import { buildProps } from "@/lib/walk/props"
+import { itemBoxes, propLabels } from "@/lib/walk/shapes"
 import { buildWorld } from "@/lib/walk/world"
 
 import { createScene, WALK_VIEW_LENGTH, type SceneOptions, type WalkScene } from "../scene"
 
 /**
- * createScene contract tests. Reference: order.md AC-2〜AC-6, Issue #411
+ * createScene contract tests. Reference: order.md AC-2〜AC-6, Issue #411 / AC-5・AC-6, Issue #412
  * WebGLRenderer と canvas の 2D だけを偽物にし、描くときに渡された scene と camera から、画面に出るものを確かめる。
  */
 
@@ -147,6 +150,16 @@ const optionsOf = async (id: FloorId, overrides: Partial<SceneOptions> = {}): Pr
     return { model: buildModel(layout, world), start: world.start, center, viewLength: 1000, ...overrides }
 }
 
+// 調べる物と家具も置いた階
+const furnishedOf = async (id: FloorId) => {
+    const entries = (await getEntries()).filter((entry) => entry.floor === id)
+    const layout = layoutFloor(findFloor(id), entries)
+    const props = buildProps(layout, entries)
+    const furniture = buildFurniture(layout, props)
+    const items = { boxes: itemBoxes(props, furniture), propLabels: propLabels(props) }
+    return { furniture, options: await optionsOf(id, { model: buildModel(layout, buildWorld(layout), items) }) }
+}
+
 function draw(options: SceneOptions) {
     const walk = createScene(host, options)
     opened.add(walk)
@@ -243,6 +256,22 @@ describe("boxes", () => {
         expect(max.x - min.x).toBeCloseTo(20, 0)
         expect((max.x + min.x) / 2).toBeCloseTo(position.x, 0)
         expect(min.y).toBeGreaterThan(0.5) // 廊下の上面より下では見えない
+    })
+
+    it.each(FLOOR_IDS)("draws the props and the furniture of %s too with at most 40 meshes", async (id) => {
+        const { options } = await furnishedOf(id)
+        const { fixed } = partsOf(draw(options).scene)
+        expect(drawnBoxes(fixed)).toEqual(expectedBoxes(options.model.boxes, "dark"))
+        expect(fixed.length).toBeLessThanOrEqual(40)
+    })
+
+    it.each(FLOOR_IDS)("keeps the shadow of the climber above everything to walk on at %s", async (id) => {
+        const { furniture, options } = await furnishedOf(id)
+        const carpets = furniture.filter(({ kind }) => ["rug", "runner", "mat"].includes(kind))
+        expect(carpets).not.toEqual([])
+        const tops = itemBoxes([], carpets).map(({ bottom, height }) => bottom + height)
+        const [shadow] = partsOf(draw(options).scene).shadows
+        expect(new THREE.Box3().setFromObject(shadow).min.y).toBeGreaterThan(Math.max(...tops))
     })
 
     // 目地の 1 周期の 4 倍を 0.5 ごとに見て、目地の色の割合を確かめる
@@ -345,10 +374,34 @@ describe("labels", () => {
         expect(labels.filter(({ material, renderOrder }) => material.depthTest || renderOrder <= behind)).toEqual([])
     })
 
+    it.each(FLOOR_IDS)("puts the labels of the props of %s in their own colors, in front of everything", async (id) => {
+        const { options } = await furnishedOf(id)
+        const { model } = options
+        const { labels } = partsOf(draw(options).scene)
+        const shown = labels.map(({ position, material: { map } }) => {
+            const { text, font, style } = paintsOf(map).find((paint) => paint.text !== undefined)!
+            return { text, font, style, ground: paintsOf(map).find(({ rect }) => rect)!.style, position: [...position] }
+        })
+        const expected = (label: Label, altitude: number, ground: string, style: string) => ({
+            text: label.text,
+            font: shown[0].font, // 部屋の札と物の札で同じ
+            style: colorIn("dark", style),
+            ground: colorIn("dark", ground),
+            position: [label.position.x, altitude, label.position.y],
+        })
+        const rooms = model.labels.map((label) => expected(label, 34, "--ds-bg", "--ds-fg"))
+        const props = model.propLabels.map((label) => expected(label, label.altitude, "--ds-accent", "--ds-on-accent"))
+        expect(shown).toHaveLength(rooms.length + props.length)
+        expect(shown).toEqual(expect.arrayContaining([...rooms, ...props]))
+        expect(labels.filter(({ material, renderOrder }) => material.depthTest || renderOrder <= 0)).toEqual([])
+    })
+
     it("keeps the size of the labels on the screen at any zoom and any screen size", async () => {
-        const near = draw(await optionsOf("2f", { viewLength: WALK_VIEW_LENGTH }))
-        const far = draw(await optionsOf("2f", { viewLength: 1000 }))
+        const { options } = await furnishedOf("2f")
+        const near = draw({ ...options, viewLength: WALK_VIEW_LENGTH })
+        const far = draw({ ...options, viewLength: 1000 })
         const before = labelSizes(far)
+        expect(before).toHaveLength(options.model.labels.length + options.model.propLabels.length)
         const expectSame = (frame: Frame) =>
             labelSizes(frame).forEach(({ width, height }, i) => {
                 expect(height).toBeCloseTo(22, 3)

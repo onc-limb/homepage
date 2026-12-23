@@ -166,11 +166,13 @@ describe("buildWorld()", () => {
         if (layout.ground) {
             const { entrance } = layout.ground
             expect(facing).toEqual({ x: -1, y: 0 })
-            expectBetween(position.x, entrance.x - RADIUS * 3, entrance.x)
+            // 閉じた扉に隠れないように、扉から離れて始まる
+            expect(position).toEqual({ x: 717, y: 260 })
             expectBetween(position.y, entrance.y, entrance.y + entrance.h)
         } else {
             expect(facing).toEqual({ x: 0, y: 1 })
             expectBetween(position.x, layout.stairs.x, layout.stairs.x + layout.stairs.w)
+            expect(position).toEqual({ x: 700, y: 260 })
         }
     })
 })

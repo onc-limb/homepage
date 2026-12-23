@@ -17,10 +17,15 @@ export interface Label {
     position: Point
 }
 
+export interface PropLabel extends Label {
+    altitude: number
+}
+
 export interface Model {
     boxes: readonly Box[] // 動かない箱
     climber: readonly Box[] // 足元の中心が原点で、+y を向く
-    labels: readonly Label[]
+    labels: readonly Label[] // 部屋の札
+    propLabels: readonly PropLabel[]
 }
 
 const FAR_WALL_HEIGHT = 66
@@ -55,9 +60,9 @@ const MATERIALS: Record<FloorMaterial, { floor: Jointed; wall: Surface }> = {
     },
 }
 
-const plain = (color: ColorToken): Surface => ({ color, pattern: "plain" })
+export const plain = (color: ColorToken): Surface => ({ color, pattern: "plain" })
 
-const box = ({ x, y, w, h }: Rect, bottom: number, height: number, surface: Surface): Box => ({
+export const box = ({ x, y, w, h }: Rect, bottom: number, height: number, surface: Surface): Box => ({
     rect: { x, y, w, h },
     bottom,
     height,
@@ -134,7 +139,12 @@ function outdoors({ ground }: FloorLayout): Box[] {
     return [ground.deck, ground.entranceStep].map((rect) => box(rect, bottom, SLAB_THICKNESS, MATERIALS.deck.floor))
 }
 
-export function buildModel(layout: FloorLayout, world: World): Model {
+// items は shapes.ts が作る調べる物と家具。model.ts から読むと循環するので、呼ぶ側が渡す
+export function buildModel(
+    layout: FloorLayout,
+    world: World,
+    items: Pick<Model, "boxes" | "propLabels"> = { boxes: [], propLabels: [] }
+): Model {
     const { building, corridor, rooms } = layout
     const { floor } = MATERIALS[findFloor(layout.floor).material]
     return {
@@ -146,8 +156,10 @@ export function buildModel(layout: FloorLayout, world: World): Model {
             ...steps(layout),
             ...closedDoors(layout),
             ...outdoors(layout),
+            ...items.boxes,
         ],
         climber: CLIMBER.map((part) => ({ ...part, rect: { ...part.rect } })),
         labels: rooms.map(({ name, door }) => ({ text: name, position: { x: door.x + door.w / 2, y: door.y + door.h / 2 } })),
+        propLabels: items.propLabels,
     }
 }

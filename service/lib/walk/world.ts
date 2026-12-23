@@ -20,6 +20,8 @@ const WALL_THICKNESS = 6
 const CHARACTER_RADIUS = 8
 const COLLISION_STEP = 3
 const PATH_CELL = 8
+// 閉じた入口の扉は手前に立つので、近いと登山者が隠れる
+const ENTRANCE_GAP = 40
 
 const HALF_WALL = WALL_THICKNESS / 2
 // 道は壁にちょうど接して通ることがあり、小刻みに進んだときの丸め誤差でそこをふさがないようにする
@@ -55,7 +57,7 @@ function roomWalls({ rect, door, row }: RoomLayout, { building, corridor }: Floo
 
 function startOf({ ground, corridor, stairs }: FloorLayout): World["start"] {
     const y = corridor.y + corridor.h / 2
-    if (ground) return { position: { x: ground.entrance.x - CHARACTER_RADIUS * 2, y }, facing: { x: -1, y: 0 } }
+    if (ground) return { position: { x: ground.entrance.x - ENTRANCE_GAP, y }, facing: { x: -1, y: 0 } }
     return { position: { x: stairs.x + stairs.w / 2, y }, facing: { x: 0, y: 1 } }
 }
 
