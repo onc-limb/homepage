@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ComponentProps } from "react"
 
 import { DoorButton } from "@/components/ds/DoorButton"
 import { FloorMap } from "@/components/ds/FloorMap"
@@ -27,7 +27,7 @@ function Message({ children }: { children: string }) {
     )
 }
 
-function WalkFrame({ floors, floor }: { floors: readonly WalkFloor[]; floor: FloorId }) {
+function WalkFrame({ floors, floor, onFloor }: Pick<ComponentProps<typeof WalkScreen>, "floors" | "floor" | "onFloor">) {
     const [failed, setFailed] = useState(false)
     const [asked, setAsked] = useState(false)
 
@@ -35,7 +35,7 @@ function WalkFrame({ floors, floor }: { floors: readonly WalkFloor[]; floor: Flo
     return (
         <>
             <div style={{ height: WALK_HEIGHT }}>
-                <WalkScreen floors={floors} floor={floor} onGuide={() => setAsked(true)} onFail={() => setFailed(true)} />
+                <WalkScreen floors={floors} floor={floor} onFloor={onFloor} onGuide={() => setAsked(true)} onFail={() => setFailed(true)} />
             </div>
             <Message>{asked ? "攻略本が押されました。" : ""}</Message>
         </>
@@ -90,18 +90,35 @@ export function WalkSceneView({ floors }: { floors: readonly WalkFloor[] }) {
     const [open, setOpen] = useState(false)
     const [floor, setFloor] = useState<FloorId>(ENTRANCE_FLOOR)
     const [near, setNear] = useState(false)
+    // 歩く画面は、ボタンを押したときだけ作り直す。階段で階が変わっても作り直さない
+    const [walk, setWalk] = useState<{ floor?: FloorId; times: number }>({ times: 0 })
+    const restart = (next?: FloorId) => setWalk(({ times }) => ({ floor: next, times: times + 1 }))
     const shown = floors.find((candidate) => candidate.layout.floor === floor)!
 
     return (
         <div className="flex flex-col items-start gap-ds-3">
-            <DoorButton aria-expanded={open} onClick={() => setOpen(!open)}>
+            <DoorButton
+                aria-expanded={open}
+                onClick={() => {
+                    setOpen(!open)
+                    restart()
+                }}
+            >
                 {open ? "3D を片付ける" : "3D を表示する"}
             </DoorButton>
             {open ? (
                 <>
                     <div className="flex flex-wrap gap-ds-2">
                         {floors.map(({ layout: { floor: id } }) => (
-                            <DoorButton key={id} pressed={id === floor} onClick={() => setFloor(id)}>
+                            <DoorButton
+                                key={id}
+                                pressed={id === floor}
+                                onClick={() => {
+                                    if (id === floor) return
+                                    setFloor(id)
+                                    restart(id)
+                                }}
+                            >
                                 {findFloor(id).label}
                             </DoorButton>
                         ))}
@@ -111,7 +128,11 @@ export function WalkSceneView({ floors }: { floors: readonly WalkFloor[] }) {
                             <DoorButton
                                 key={distance.name}
                                 pressed={distance.near === near}
-                                onClick={() => setNear(distance.near)}
+                                onClick={() => {
+                                    if (distance.near === near) return
+                                    setNear(distance.near)
+                                    restart()
+                                }}
                             >
                                 {distance.name}
                             </DoorButton>
@@ -119,7 +140,7 @@ export function WalkSceneView({ floors }: { floors: readonly WalkFloor[] }) {
                     </div>
                     <div className="w-full">
                         {near ? (
-                            <WalkFrame key={floor} floors={floors} floor={floor} />
+                            <WalkFrame key={walk.times} floors={floors} floor={walk.floor} onFloor={setFloor} />
                         ) : (
                             <WholeFrame key={floor} floor={shown} />
                         )}

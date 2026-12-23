@@ -44,6 +44,8 @@ const WALL_HEIGHT = 14
 const DOOR_HEIGHT = 66
 const FULL_HEIGHT = 88 // 一人称の壁の高さ
 const CEILING_THICKNESS = 2
+// 一人称では階段の上を開け、上の階へ続いて見えるように囲う
+const STAIRWELL = { height: 148, wall: 3 }
 const BEAM = { first: 60, every: 120, size: 6 }
 const INSIDE_ROOM_LABEL = { altitude: 75, away: 5 } // 扉の上の壁の面より少し手前
 const INSIDE_PROP_LABEL = { toStand: 0.3, maxAltitude: 70, fromStairsEdge: 10 }
@@ -162,14 +164,32 @@ function outdoors({ ground }: FloorLayout): Box[] {
 }
 
 // 屋上には天井も高い壁も無い
-function inside({ floor, building }: FloorLayout, world: World, low: readonly Box[]): Pick<Model, "lowWalls" | "highWalls" | "ceiling"> {
+function inside({ floor, building, stairs }: FloorLayout, world: World, low: readonly Box[]): Pick<Model, "lowWalls" | "highWalls" | "ceiling"> {
     const { material } = findFloor(floor)
     if (material === "deck") return { lowWalls: [], highWalls: [], ceiling: [] }
     const { wall } = MATERIALS[material]
     const beams = Array.from({ length: Math.ceil((building.w - BEAM.first) / BEAM.every) }, (_, i) => {
-        const rect = { x: building.x + BEAM.first + BEAM.every * i, y: building.y, w: BEAM.size, h: building.h }
+        const x = building.x + BEAM.first + BEAM.every * i
+        const y = x < stairs.x + stairs.w && x + BEAM.size > stairs.x ? stairs.y + stairs.h : building.y
+        const rect = { x, y, w: BEAM.size, h: building.y + building.h - y }
         return box(rect, FULL_HEIGHT - BEAM.size, BEAM.size, plain(wall.color))
     })
+    // 階段は右奥の角にあるので、天井は階段の左と手前の 2 枚で足りる
+    const front = stairs.y + stairs.h
+    const slabs = [
+        { ...building, w: stairs.x - building.x },
+        { x: stairs.x, y: front, w: building.x + building.w - stairs.x, h: building.y + building.h - front },
+    ]
+    // 天井板と面が重ならないように、階段の内側の縁に立てる
+    const { x, y, w, h } = stairs
+    const t = STAIRWELL.wall
+    const sides = [
+        { x, y, w, h: t },
+        { x, y: front - t, w, h: t },
+        { x, y: y + t, w: t, h: h - t * 2 },
+        { x: x + w - t, y: y + t, w: t, h: h - t * 2 },
+    ]
+    const top = plain("jointColor" in wall ? wall.jointColor : wall.color)
     return {
         lowWalls: low,
         highWalls: [
@@ -177,8 +197,10 @@ function inside({ floor, building }: FloorLayout, world: World, low: readonly Bo
             ...world.doors.map((door) => box(door, DOOR_HEIGHT, FULL_HEIGHT - DOOR_HEIGHT, wall)),
         ],
         ceiling: [
-            box(building, FULL_HEIGHT, CEILING_THICKNESS, plain("jointColor" in wall ? wall.jointColor : wall.color)),
+            ...slabs.map((rect) => box(rect, FULL_HEIGHT, CEILING_THICKNESS, top)),
             ...beams,
+            ...sides.map((rect) => box(rect, FULL_HEIGHT, STAIRWELL.height - FULL_HEIGHT, wall)),
+            box(stairs, STAIRWELL.height, CEILING_THICKNESS, top),
         ],
     }
 }

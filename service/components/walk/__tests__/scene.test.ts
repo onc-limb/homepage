@@ -756,6 +756,9 @@ describe("walking", () => {
         expectPicked(HERE, [320, 68, 233]) // 扉の上の壁
         expectPicked(HERE, [220, 0.5, 240])
         expect([pickFrom(HERE, [330, 88, 260]), pickFrom(HERE, [420, 85, 260])]).toEqual([null, null]) // 天井と梁
+        // 階段の上のふたと、奥と左の囲い
+        const over = [[670, 148, 100], [670, 120, 3], [643, 120, 100]]
+        expect(over.map((target) => pickFrom({ x: 670, y: 246 }, target))).toEqual([null, null, null])
         props.forEach(({ stand }, i) => {
             const { position: { x, y }, altitude } = model.insidePropLabels[i]
             expectPicked(stand, [x, altitude, y])
