@@ -163,14 +163,14 @@ describe("buildWorld()", () => {
         expectStandable(world, position, "start")
         expect(isBlocked(world, position)).toBe(false)
         expectBetween(position.y, layout.corridor.y, layout.corridor.y + layout.corridor.h)
+        // 廊下の奥を向く
+        expect(facing).toEqual({ x: -1, y: 0 })
         if (layout.ground) {
             const { entrance } = layout.ground
-            expect(facing).toEqual({ x: -1, y: 0 })
             // 閉じた扉に隠れないように、扉から離れて始まる
             expect(position).toEqual({ x: 717, y: 260 })
             expectBetween(position.y, entrance.y, entrance.y + entrance.h)
         } else {
-            expect(facing).toEqual({ x: 0, y: 1 })
             expectBetween(position.x, layout.stairs.x, layout.stairs.x + layout.stairs.w)
             expect(position).toEqual({ x: 700, y: 260 })
         }

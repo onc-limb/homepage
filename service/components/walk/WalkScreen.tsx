@@ -166,7 +166,7 @@ export function WalkScreen({ floors, floor, onGuide, onFail, onFloor }: WalkScre
 
                     const move = (to: FloorId) => {
                         const { stand } = dataOf(to).props.find(({ kind }) => kind === "stairs")!
-                        open(to, { position: stand, facing: { x: 0, y: 1 } })
+                        open(to, { position: stand, facing: { x: -1, y: 0 } })
                         setArrival(`${floorName(to)}に着きました`)
                     }
                     // 読み込みの catch が届かないので、移るときの例外はここで受ける
