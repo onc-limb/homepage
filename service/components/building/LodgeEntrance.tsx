@@ -172,7 +172,14 @@ export function LodgeEntrance() {
             data-part="lodge-entrance"
             className={LAYER}
             style={entering ? FADING : undefined}
-            onClick={enter}
+            // The first screen comes up under the press on 「外に出る」 or 「外から見る」: the second click of a double
+            // click and a held Enter are not a wish to go back in.
+            onClick={(event) => {
+                if (event.detail < 2) enter()
+            }}
+            onKeyDown={(event) => {
+                if (event.repeat) event.preventDefault()
+            }}
         >
             <span className={PAGE_TITLE}>{LODGE_NAME}</span>
             <LodgeExterior entering={entering} />

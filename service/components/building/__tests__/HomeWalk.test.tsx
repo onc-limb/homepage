@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { LODGE_ENTER_MS, LODGE_FADE_START_MS } from "@/components/ds/motion-styles"
 import type { SceneOptions, WalkScene } from "@/components/walk/scene"
 import { browserWith, closePage, openPage } from "@/lib/building/__tests__/boot"
-import { LODGE_HEADING_ID } from "@/lib/building/lodge"
-import { VIEW_KEY, WALK_ATTRIBUTE, WALK_ON } from "@/lib/walk/view"
+import { LODGE_ENTERED_KEY, LODGE_ENTERED_VALUE, LODGE_HEADING_ID, LODGE_PRESSED_ATTRIBUTE } from "@/lib/building/lodge"
+import { VIEW_KEY, VISIT_START_KEY, WALK_ATTRIBUTE, WALK_ON } from "@/lib/walk/view"
 
 /**
  * Home と歩く画面の切り替えの contract tests. Reference: order.md AC-3〜AC-12 と、続きの AC-2〜AC-10, Issue #416
@@ -284,10 +284,10 @@ describe("the line about a walk that failed", () => {
         const expectTold = async () => {
             expectTop("guide")
             expect(place.textContent, "not with the switch").toBe("")
-            const stored = [{ ...localStorage }, { ...sessionStorage }]
             await wait(READ_OUT_MS)
             expect([failure(), place.textContent]).toEqual([place, FAILURE])
-            expect([{ ...localStorage }, { ...sessionStorage }], "kept nowhere").toEqual(stored)
+            const kept = [localStorage, sessionStorage].flatMap((storage) => Object.keys(storage))
+            expect(kept.filter((name) => ![VIEW_KEY, VISIT_START_KEY, LODGE_ENTERED_KEY].includes(name)), "kept nowhere").toEqual([])
         }
         await enter()
         await expectTold()
@@ -465,6 +465,7 @@ describe("the HTML before React", () => {
         await hydrate(isStrict)
         expectTop("walk")
         expect([createScene.mock.calls.length, document.activeElement, choice()]).toEqual([1, stage(), null])
+        expect(html.hasAttribute(LODGE_PRESSED_ATTRIBUTE), "used once").toBe(false)
         expect(onRecoverableError).not.toHaveBeenCalled()
     })
 
@@ -496,7 +497,40 @@ describe("the HTML before React", () => {
     })
 })
 
+describe("the double run of effects in development", () => {
+    // hydrateRoot runs them once even in StrictMode; createRoot runs them twice
+    it("does not take the first opening for a move inside the site", async () => {
+        sessionStorage.setItem(LODGE_ENTERED_KEY, LODGE_ENTERED_VALUE)
+        openPage("/")
+        root = createRoot(container)
+        await act(async () => root!.render(<StrictMode><Site>{home}</Site></StrictMode>))
+        await settle()
+        expectTop("walk")
+        expect(document.activeElement).toBe(document.body)
+    })
+})
+
 describe("the new switches mixed with the ones before", () => {
+    it("stays outside for the rest of a double click or a held Enter that led there", async () => {
+        standAtDoor()
+        openPage("/")
+        await show(home)
+        await enter()
+        await leaveByDoor()
+        const held = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true })
+        await act(async () => {
+            entrance().dispatchEvent(new MouseEvent("click", { detail: 2, bubbles: true }))
+            entrance().dispatchEvent(held)
+        })
+        await wait(LODGE_ENTER_MS)
+        expect(held.defaultPrevented).toBe(true)
+        expectTop("outside")
+        await act(async () => void entrance().dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true })))
+        await settle()
+        await wait(LODGE_ENTER_MS)
+        expectTop("walk")
+    })
+
     it("locks only what is under the top from an early press on", async () => {
         standAtDoor()
         openPage("/")

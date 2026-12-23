@@ -23,6 +23,7 @@ export const LODGE_ENTERED_KEY = "onclimb-lodge-entered"
 export const LODGE_ENTERED_VALUE = "1"
 // Set on <html> by LodgeEntrance once React runs it. Until then, lodgeBootScript lets a press on the layer
 // enter at once (no motion), so that a visitor whose scripts fail to load is not kept outside.
+// A document loaded on another page has it from lodgeBootScript: only React can bring Home there.
 export const LODGE_READY_ATTRIBUTE = "data-lodge-ready"
 // Set by a press on the first screen before React runs, for a visitor of the walk: React then focuses the walk.
 export const LODGE_PRESSED_ATTRIBUTE = "data-lodge-pressed"

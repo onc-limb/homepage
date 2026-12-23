@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react"
 
+import { PROSE_TEXT } from "@/components/ds/prose-styles"
+
 import { isWalkFailureShown, subscribeLodgeView } from "./lodge-view"
 
 const LINE = "3D を表示できなかったので、攻略本を開きました"
@@ -25,7 +27,7 @@ export function WalkFailure() {
     return (
         // An element that appears together with its text may not be read out, so it is always here.
         <div role="status">
-            {told ? <p className="mt-ds-2 font-ds-prose text-ds-base text-ds-fg">{LINE}</p> : null}
+            {told ? <p className={`mt-ds-2 ${PROSE_TEXT}`}>{LINE}</p> : null}
         </div>
     )
 }
