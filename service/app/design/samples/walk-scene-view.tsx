@@ -7,7 +7,10 @@ import { DoorButton } from "@/components/ds/DoorButton"
 import { FloorMap } from "@/components/ds/FloorMap"
 import { ENTRANCE_FLOOR, findFloor, type FloorId } from "@/lib/building/floors"
 import type { FloorLayout } from "@/lib/building/layout"
+import type { Furniture } from "@/lib/walk/furniture"
 import { buildModel } from "@/lib/walk/model"
+import type { Prop } from "@/lib/walk/props"
+import { itemBoxes, propLabels } from "@/lib/walk/shapes"
 import { buildWorld } from "@/lib/walk/world"
 
 const FRAME_HEIGHT = 400
@@ -18,7 +21,13 @@ const DISTANCES = [
     { near: true, name: "歩くときの近さ" },
 ]
 
-function SceneFrame({ layout, near }: { layout: FloorLayout; near: boolean }) {
+interface SceneFloor {
+    layout: FloorLayout
+    props: readonly Prop[]
+    furniture: readonly Furniture[]
+}
+
+function SceneFrame({ floor: { layout, props, furniture }, near }: { floor: SceneFloor; near: boolean }) {
     const host = useRef<HTMLDivElement>(null)
     const [failed, setFailed] = useState(false)
 
@@ -34,7 +43,11 @@ function SceneFrame({ layout, near }: { layout: FloorLayout; near: boolean }) {
                     const { building } = layout
                     const frame = host.current!
                     scene = createScene(frame, {
-                        model: buildModel(layout, world),
+                        model: buildModel(layout, world, {
+                            boxes: itemBoxes(props, furniture),
+                            // 「全体」では札が重なるので、部屋の札だけにする
+                            propLabels: near ? propLabels(props) : [],
+                        }),
                         start: world.start,
                         center: near ? world.start.position : { x: building.w / 2, y: building.h / 2 },
                         viewLength: near ? WALK_VIEW_LENGTH : wholeViewLength(frame),
@@ -49,7 +62,7 @@ function SceneFrame({ layout, near }: { layout: FloorLayout; near: boolean }) {
             closed = true
             scene?.dispose()
         }
-    }, [layout, near])
+    }, [layout, props, furniture, near])
 
     if (failed) {
         return (
@@ -65,11 +78,11 @@ function SceneFrame({ layout, near }: { layout: FloorLayout; near: boolean }) {
 const wholeViewLength = ({ clientWidth: w, clientHeight: h }: HTMLElement): number =>
     Math.min(w, h) * Math.max(WHOLE_VIEW.w / w, WHOLE_VIEW.h / h)
 
-export function WalkSceneView({ layouts }: { layouts: readonly FloorLayout[] }) {
+export function WalkSceneView({ floors }: { floors: readonly SceneFloor[] }) {
     const [open, setOpen] = useState(false)
     const [floor, setFloor] = useState<FloorId>(ENTRANCE_FLOOR)
     const [near, setNear] = useState(false)
-    const layout = layouts.find((candidate) => candidate.floor === floor)!
+    const shown = floors.find((candidate) => candidate.layout.floor === floor)!
 
     return (
         <div className="flex flex-col items-start gap-ds-3">
@@ -79,7 +92,7 @@ export function WalkSceneView({ layouts }: { layouts: readonly FloorLayout[] }) 
             {open ? (
                 <>
                     <div className="flex flex-wrap gap-ds-2">
-                        {layouts.map(({ floor: id }) => (
+                        {floors.map(({ layout: { floor: id } }) => (
                             <DoorButton key={id} pressed={id === floor} onClick={() => setFloor(id)}>
                                 {findFloor(id).label}
                             </DoorButton>
@@ -97,10 +110,10 @@ export function WalkSceneView({ layouts }: { layouts: readonly FloorLayout[] }) 
                         ))}
                     </div>
                     <div className="w-full">
-                        <SceneFrame key={`${floor} ${near}`} layout={layout} near={near} />
+                        <SceneFrame key={`${floor} ${near}`} floor={shown} near={near} />
                     </div>
                     <div className="w-full">
-                        <FloorMap layout={layout} interactive={false} />
+                        <FloorMap layout={shown.layout} interactive={false} />
                     </div>
                 </>
             ) : null}

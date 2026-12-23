@@ -5,7 +5,7 @@ import * as THREE from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 
 import type { Point } from "@/lib/building/layout"
-import type { Box, ColorToken, Label, Model } from "@/lib/walk/model"
+import type { Box, ColorToken, Model, PropLabel } from "@/lib/walk/model"
 import type { World } from "@/lib/walk/world"
 
 export const WALK_VIEW_LENGTH = 350 // RPG 表示で、画面の短い辺に入る長さ
@@ -37,7 +37,7 @@ const SUN_INTENSITY = 1.1
 const SUN_DIRECTION = [0.3, 1, 0.6] as const
 const SHADOW_RADIUS = 10
 const SHADOW_OPACITY = 0.25
-const SHADOW_HEIGHT = 1 // 廊下の上面より下に置くと隠れる
+const SHADOW_HEIGHT = 4 // 廊下・敷物・マットの上面より下に置くと隠れる
 const MAX_PIXEL_RATIO = 2
 
 const ELEVATION = Math.PI / 6
@@ -48,6 +48,9 @@ const LABEL_ALTITUDE = 34
 const LABEL_HEIGHT = 22 // 画面の上の px
 const LABEL_PADDING = 8
 const LABEL_FONT_SIZE = 14
+type LabelColors = { ground: ColorToken; text: ColorToken }
+const ROOM_LABEL: LabelColors = { ground: "--ds-bg", text: "--ds-fg" }
+const PROP_LABEL: LabelColors = { ground: "--ds-accent", text: "--ds-on-accent" }
 
 const colorOf = (style: CSSStyleDeclaration, token: ColorToken) => style.getPropertyValue(token).trim()
 
@@ -113,14 +116,19 @@ function climberOf(boxes: readonly Box[], { position, facing }: World["start"], 
     return climber
 }
 
-function labelSprite({ text, position }: Label, pixelRatio: number, painters: Painter[]) {
+function labelSprite(
+    { text, position, altitude }: PropLabel,
+    colors: LabelColors,
+    pixelRatio: number,
+    painters: Painter[]
+) {
     const canvas = document.createElement("canvas")
     const texture = new THREE.CanvasTexture(canvas)
     texture.colorSpace = THREE.SRGBColorSpace
     // 壁や扉に隠れないように、奥行きを比べずに最後に描く
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }))
     sprite.renderOrder = 1
-    sprite.position.set(position.x, LABEL_ALTITUDE, position.y)
+    sprite.position.set(position.x, altitude, position.y)
     const label = { sprite, width: 0 }
     painters.push((style) => {
         const context = canvas.getContext("2d")!
@@ -134,8 +142,8 @@ function labelSprite({ text, position }: Label, pixelRatio: number, painters: Pa
         canvas.width = width
         canvas.height = height
         context.scale(pixelRatio, pixelRatio)
-        const foreground = colorOf(style, "--ds-fg")
-        context.fillStyle = colorOf(style, "--ds-bg")
+        const foreground = colorOf(style, colors.text)
+        context.fillStyle = colorOf(style, colors.ground)
         context.fillRect(0, 0, label.width, LABEL_HEIGHT)
         context.strokeStyle = foreground
         context.strokeRect(0.5, 0.5, label.width - 1, LABEL_HEIGHT - 1)
@@ -171,7 +179,12 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
     painters.push((style) => background.set(colorOf(style, "--ds-bg")))
     const sun = new THREE.DirectionalLight(0xffffff, SUN_INTENSITY)
     sun.position.set(...SUN_DIRECTION)
-    const labels = model.labels.map((label) => labelSprite(label, pixelRatio, painters))
+    const labels = [
+        ...model.labels.map((label) =>
+            labelSprite({ ...label, altitude: LABEL_ALTITUDE }, ROOM_LABEL, pixelRatio, painters)
+        ),
+        ...model.propLabels.map((label) => labelSprite(label, PROP_LABEL, pixelRatio, painters)),
+    ]
     scene.add(
         new THREE.AmbientLight(0xffffff, AMBIENT_INTENSITY),
         sun,
