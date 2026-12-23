@@ -21,9 +21,15 @@ export interface PropLabel extends Label {
     altitude: number
 }
 
+// 脚は歩くときに振るので、ほかと分ける
+export interface Climber {
+    legs: readonly [left: Box, right: Box]
+    body: readonly Box[]
+}
+
 export interface Model {
     boxes: readonly Box[] // 動かない箱
-    climber: readonly Box[] // 足元の中心が原点で、+y を向く
+    climber: Climber // 足元の中心が原点で、+y を向く
     labels: readonly Label[] // 部屋の札
     propLabels: readonly PropLabel[]
 }
@@ -71,15 +77,21 @@ export const box = ({ x, y, w, h }: Rect, bottom: number, height: number, surfac
 
 const grow = ({ x, y, w, h }: Rect, by: number): Rect => ({ x: x - by, y: y - by, w: w + by * 2, h: h + by * 2 })
 
-const CLIMBER: readonly Box[] = [
-    box({ x: -6, y: -3, w: 5, h: 6 }, 0, 16, plain("--ds-map-wood-shade")), // 左足
-    box({ x: 1, y: -3, w: 5, h: 6 }, 0, 16, plain("--ds-map-wood-shade")), // 右足
-    box({ x: -7, y: -4.5, w: 14, h: 9 }, 15, 16, plain("--ds-link")), // 胴
-    box({ x: -6, y: -11, w: 12, h: 7 }, 16, 17, plain("--ds-accent")), // リュック
-    box({ x: -5.5, y: -5, w: 11, h: 10 }, 32, 10, plain("--ds-map-skin")), // 頭
-    box({ x: -6.5, y: -6, w: 13, h: 12 }, 40, 5, plain("--ds-prompt")), // 帽子
-    box({ x: -5, y: 5, w: 10, h: 4 }, 40, 1.5, plain("--ds-prompt")), // 帽子のつば
-]
+const CLIMBER: Climber = {
+    legs: [
+        box({ x: -6, y: -3, w: 5, h: 6 }, 0, 16, plain("--ds-map-wood-shade")), // 左足
+        box({ x: 1, y: -3, w: 5, h: 6 }, 0, 16, plain("--ds-map-wood-shade")), // 右足
+    ],
+    body: [
+        box({ x: -7, y: -4.5, w: 14, h: 9 }, 15, 16, plain("--ds-link")), // 胴
+        box({ x: -6, y: -11, w: 12, h: 7 }, 16, 17, plain("--ds-accent")), // リュック
+        box({ x: -5.5, y: -5, w: 11, h: 10 }, 32, 10, plain("--ds-map-skin")), // 頭
+        box({ x: -6.5, y: -6, w: 13, h: 12 }, 40, 5, plain("--ds-prompt")), // 帽子
+        box({ x: -5, y: 5, w: 10, h: 4 }, 40, 1.5, plain("--ds-prompt")), // 帽子のつば
+    ],
+}
+
+const copy = (part: Box): Box => ({ ...part, rect: { ...part.rect } })
 
 function walls({ floor, corridor, stairs }: FloorLayout, world: World): Box[] {
     const { material } = findFloor(floor)
@@ -158,7 +170,7 @@ export function buildModel(
             ...outdoors(layout),
             ...items.boxes,
         ],
-        climber: CLIMBER.map((part) => ({ ...part, rect: { ...part.rect } })),
+        climber: { legs: [copy(CLIMBER.legs[0]), copy(CLIMBER.legs[1])], body: CLIMBER.body.map(copy) },
         labels: rooms.map(({ name, door }) => ({ text: name, position: { x: door.x + door.w / 2, y: door.y + door.h / 2 } })),
         propLabels: items.propLabels,
     }

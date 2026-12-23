@@ -3,7 +3,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { SceneOptions } from "@/components/walk/scene"
+import type { SceneOptions, WalkScene } from "@/components/walk/scene"
 import { FLOORS, findFloor } from "@/lib/building/floors"
 import { layoutFloor, projectTopDown } from "@/lib/building/layout"
 import { buildFurniture } from "@/lib/walk/furniture"
@@ -11,12 +11,15 @@ import { buildProps } from "@/lib/walk/props"
 import { itemBoxes } from "@/lib/walk/shapes"
 
 /**
- * /design の WalkScene の見本の contract tests. Reference: order.md AC-7, Issue #411 / AC-8, Issue #412
+ * /design の WalkScene の見本の contract tests. Reference: order.md AC-7, Issue #411 / AC-8, Issue #412 / AC-11, Issue #413
  * 描画（components/walk/scene）は丸ごと偽物にし、見本が渡す引数・片付け・失敗の扱いを確かめる。
  */
 
 const dispose = vi.fn()
-const createScene = vi.fn((_host: HTMLElement, _options: SceneOptions) => ({ dispose }))
+const show = vi.fn<WalkScene["show"]>()
+const pick = vi.fn<WalkScene["pick"]>()
+const createScene = vi.fn((_host: HTMLElement, _options: SceneOptions): WalkScene => ({ dispose, show, pick }))
+const frames = new Map<number, FrameRequestCallback>()
 const load = vi.fn(async () => {})
 
 let container: HTMLElement
@@ -24,7 +27,12 @@ let root: Root
 
 beforeEach(async () => {
     vi.resetAllMocks()
-    createScene.mockImplementation(() => ({ dispose }))
+    createScene.mockImplementation(() => ({ dispose, show, pick }))
+    frames.clear()
+    let id = 0
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => (frames.set(++id, callback), id))
+    vi.stubGlobal("cancelAnimationFrame", (handle: number) => void frames.delete(handle))
+    vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }))
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     // 読み込みは 1 度しか起きないので、テストごとにモジュールを読み直す
     vi.resetModules()
@@ -181,5 +189,81 @@ describe("WalkScene sample", () => {
 
         await toggle()
         expect([buttons().length, message()]).toEqual([1, ""])
+    })
+})
+
+describe("walking in the sample", () => {
+    const stage = () => createScene.mock.lastCall![0]
+    const live = () => container.querySelector('[aria-live="polite"]')
+    const position = () => show.mock.lastCall?.[0].position ?? drawn().start.position
+    let now = 1000
+    const run = (count: number) =>
+        act(async () => {
+            for (let left = count; left > 0; left--) {
+                now += 1000 / 60
+                const due = [...frames.values()]
+                frames.clear()
+                due.forEach((callback) => callback(now))
+            }
+        })
+    const key = (type: string, code: string) => {
+        const event = new KeyboardEvent(type, { code, bubbles: true, cancelable: true })
+        stage().dispatchEvent(event)
+        return event.defaultPrevented
+    }
+
+    it("walks by keys at the walking distance, around the furniture and the props", async () => {
+        await toggle()
+        await choose("歩くときの近さ")
+        expect([stage().tabIndex, stage().getAttribute("aria-label")]).toEqual([0, expect.stringMatching(/\S/)])
+        expect([...stage().classList]).toEqual(expect.arrayContaining(["touch-manipulation", "focus-visible:outline"]))
+        stage().focus()
+        expect(["ArrowUp", "ArrowLeft"].map((code) => key("keydown", code))).toEqual([true, true])
+        await run(65)
+        expect(position().x).toBeCloseTo(717 - (130 * 65) / 60, 3)
+        key("keyup", "ArrowLeft")
+        key("keydown", "ArrowRight")
+        await run(60)
+        // 案内人の PC（手前の縁が y 247）の前で止まる。物が無ければ、壁の前の y 241 まで行く
+        expect(position().y).toBeGreaterThan(254.9)
+        expect(position().y).toBeLessThan(259)
+    })
+
+    it("stops at the furniture", async () => {
+        await toggle()
+        await choose("歩くときの近さ")
+        stage().focus()
+        key("keydown", "ArrowUp")
+        key("keydown", "ArrowLeft")
+        await run(110)
+        key("keyup", "ArrowUp")
+        key("keydown", "ArrowDown")
+        await run(60)
+        // 廊下の長椅子の前で止まる
+        expect(position().y).toBeGreaterThan(264.9)
+        expect(position().y).toBeLessThanOrEqual(268)
+    })
+
+    it("tells in words the prop that was tapped once the climber is there", async () => {
+        await toggle()
+        await choose("歩くときの近さ")
+        expect(live()?.textContent).toBe("")
+        pick.mockReturnValue(drawn().model.propLabels.find(({ text }) => text === "階段")!.position)
+        for (const type of ["pointerdown", "pointerup"]) {
+            const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 50, clientY: 50 })
+            stage().dispatchEvent(Object.assign(event, { pointerId: 1, isPrimary: true, pointerType: "touch" }))
+        }
+        await run(300)
+        expect(live()?.textContent).toContain("階段")
+    })
+
+    it("keeps the whole building a still picture", async () => {
+        await toggle()
+        await choose("全体")
+        expect([stage().tabIndex, stage().getAttribute("aria-label"), live()]).toEqual([-1, null, null])
+        expect(drawn().walking ?? false).toBe(false)
+        expect(key("keydown", "ArrowLeft")).toBe(false)
+        await run(30)
+        expect(show).not.toHaveBeenCalled()
     })
 })

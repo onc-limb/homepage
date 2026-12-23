@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react"
 
-import type { WalkScene } from "@/components/walk/scene"
 import { DoorButton } from "@/components/ds/DoorButton"
 import { FloorMap } from "@/components/ds/FloorMap"
+import { FOCUS_RING } from "@/components/ds/focus-styles"
 import { ENTRANCE_FLOOR, findFloor, type FloorId } from "@/lib/building/floors"
 import type { FloorLayout } from "@/lib/building/layout"
 import type { Furniture } from "@/lib/walk/furniture"
@@ -30,28 +30,39 @@ interface SceneFloor {
 function SceneFrame({ floor: { layout, props, furniture }, near }: { floor: SceneFloor; near: boolean }) {
     const host = useRef<HTMLDivElement>(null)
     const [failed, setFailed] = useState(false)
+    const [arrived, setArrived] = useState("")
 
     useEffect(() => {
         let closed = false
-        let scene: WalkScene | undefined
+        let scene: { dispose(): void } | undefined
         // ブラウザーでだけ通る所で読み、three をサーバー側の成果物に入れない
         if (typeof window !== "undefined") {
-            import("@/components/walk/scene")
-                .then(({ createScene, WALK_VIEW_LENGTH }) => {
+            Promise.all([import("@/components/walk/scene"), near ? import("@/components/walk/game") : null])
+                .then(([{ createScene, WALK_VIEW_LENGTH }, game]) => {
                     if (closed) return
-                    const world = buildWorld(layout)
+                    const solids = [...props, ...furniture.filter(({ passable }) => !passable)]
+                    const world = buildWorld(layout, solids.map(({ rect }) => rect))
                     const { building } = layout
                     const frame = host.current!
-                    scene = createScene(frame, {
-                        model: buildModel(layout, world, {
-                            boxes: itemBoxes(props, furniture),
-                            // 「全体」では札が重なるので、部屋の札だけにする
-                            propLabels: near ? propLabels(props) : [],
-                        }),
-                        start: world.start,
-                        center: near ? world.start.position : { x: building.w / 2, y: building.h / 2 },
-                        viewLength: near ? WALK_VIEW_LENGTH : wholeViewLength(frame),
+                    const model = buildModel(layout, world, {
+                        boxes: itemBoxes(props, furniture),
+                        // 「全体」では札が重なるので、部屋の札だけにする
+                        propLabels: near ? propLabels(props) : [],
                     })
+                    scene = game
+                        ? game.createGame(frame, {
+                              world,
+                              props,
+                              model,
+                              viewLength: WALK_VIEW_LENGTH,
+                              onArrive: ({ name }) => setArrived(name),
+                          })
+                        : createScene(frame, {
+                              model,
+                              start: world.start,
+                              center: { x: building.w / 2, y: building.h / 2 },
+                              viewLength: wholeViewLength(frame),
+                          })
                 })
                 .catch((error: unknown) => {
                     console.error(error)
@@ -71,7 +82,28 @@ function SceneFrame({ floor: { layout, props, furniture }, near }: { floor: Scen
             </p>
         )
     }
-    return <div ref={host} className="w-full overflow-hidden" style={{ height: FRAME_HEIGHT }} />
+    const walking = near
+        ? {
+              tabIndex: 0,
+              role: "application",
+              "aria-label": "山荘を歩く。矢印キーか W・A・S・D で歩き、床や物を押すとそこまで歩きます。",
+          }
+        : {}
+    return (
+        <>
+            <div
+                ref={host}
+                {...walking}
+                className={`w-full overflow-hidden ${near ? `touch-manipulation ${FOCUS_RING}` : ""}`}
+                style={{ height: FRAME_HEIGHT }}
+            />
+            {near ? (
+                <p aria-live="polite" className="text-ds-sm text-ds-fg-muted">
+                    {arrived ? `着いた物: ${arrived}` : null}
+                </p>
+            ) : null}
+        </>
+    )
 }
 
 // 横長の枠でも、建物を枠いっぱいに見せる

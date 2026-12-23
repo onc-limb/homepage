@@ -15,9 +15,20 @@ export interface SceneOptions {
     start: World["start"]
     center: Point
     viewLength: number // 画面の短い辺に入る長さ
+    walking?: boolean // 歩くときは、影絵と目的地の印を作り、札を薄くする
+}
+
+export interface Pose {
+    position: Point
+    facing: Point
+    swing: number // 脚の角度
+    camera: Point // 画面の中央に来る点
+    mark: Point | null // 目的地
 }
 
 export interface WalkScene {
+    show(pose: Pose): void
+    pick(clientX: number, clientY: number): Point
     dispose(): void
 }
 
@@ -43,6 +54,12 @@ const MAX_PIXEL_RATIO = 2
 const ELEVATION = Math.PI / 6
 const AZIMUTH = Math.PI / 4
 const CAMERA_DISTANCE = 1000
+
+const HIP_HEIGHT = 16 // 脚の上端。ここを軸に振る
+// 影絵と印は、動かない箱より後、登山者より前に描く。影絵は隠れた所だけに出る。札は最後
+const ORDER = { silhouette: 1, mark: 1, climber: 2, label: 3 }
+const MARK = { inner: 6, outer: 9, height: 3.6 } // 敷物の上面（3.2）より上
+const FADED_OPACITY = 0.25
 
 const LABEL_ALTITUDE = 34
 const LABEL_HEIGHT = 22 // 画面の上の px
@@ -105,15 +122,57 @@ function boxMeshes(boxes: readonly Box[], painters: Painter[]): THREE.Mesh[] {
     )
 }
 
-function climberOf(boxes: readonly Box[], { position, facing }: World["start"], painters: Painter[]): THREE.Group {
+function climberOf({ legs, body }: Model["climber"], painters: Painter[]) {
+    const limbs = legs.map((leg) => {
+        const meshes = boxMeshes([leg], painters)
+        meshes.forEach((mesh) => mesh.geometry.translate(0, -HIP_HEIGHT, 0))
+        const limb = new THREE.Group().add(...meshes)
+        limb.position.y = HIP_HEIGHT
+        return limb
+    })
+    const group = new THREE.Group().add(...boxMeshes(body, painters), ...limbs)
+    const parts: THREE.Mesh[] = []
+    group.traverse((object) => void (object instanceof THREE.Mesh && parts.push(object)))
+    parts.forEach((part) => (part.renderOrder = ORDER.climber))
+    const bounds = new THREE.Box3().setFromObject(group) // 原点に立っている間に測る
     const shadow = new THREE.Mesh(
         new THREE.CircleGeometry(SHADOW_RADIUS, 32).rotateX(-Math.PI / 2).translate(0, SHADOW_HEIGHT, 0),
         new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: SHADOW_OPACITY, depthWrite: false })
     )
-    const climber = new THREE.Group().add(...boxMeshes(boxes, painters), shadow)
-    climber.position.set(position.x, 0, position.y)
-    climber.rotation.y = Math.atan2(facing.x, facing.y) // 箱の一覧は +y を向く
-    return climber
+    group.add(shadow)
+    return { group, limbs, parts, bounds }
+}
+
+// 家具や壁に隠れた部分だけが見える 1 色の形と、目的地の印
+function walkingParts(parts: readonly THREE.Mesh[], painters: Painter[]): THREE.Mesh {
+    const silhouette = new THREE.MeshBasicMaterial({
+        depthFunc: THREE.GreaterDepth,
+        depthWrite: false,
+        // 敷物に埋まる足の裏は、隠れた所とみなさない
+        clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 1, 0), -MARK.height)],
+    })
+    for (const part of parts) {
+        const ghost = new THREE.Mesh(part.geometry, silhouette)
+        ghost.renderOrder = ORDER.silhouette
+        part.add(ghost)
+    }
+    const mark = new THREE.Mesh(
+        new THREE.RingGeometry(MARK.inner, MARK.outer, 32).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ depthTest: false }) // 家具の陰でも、どこへ向かうかが分かるようにする
+    )
+    mark.renderOrder = ORDER.mark
+    mark.visible = false
+    painters.push((style) => {
+        const accent = colorOf(style, "--ds-accent")
+        silhouette.color.set(accent)
+        mark.material.color.set(accent)
+    })
+    return mark
+}
+
+function place(group: THREE.Group, { x, y }: Point, facing: Point) {
+    group.position.set(x, 0, y)
+    group.rotation.y = Math.atan2(facing.x, facing.y) // 箱の一覧は +y を向く
 }
 
 function labelSprite(
@@ -127,7 +186,7 @@ function labelSprite(
     texture.colorSpace = THREE.SRGBColorSpace
     // 壁や扉に隠れないように、奥行きを比べずに最後に描く
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }))
-    sprite.renderOrder = 1
+    sprite.renderOrder = ORDER.label
     sprite.position.set(position.x, altitude, position.y)
     const label = { sprite, width: 0 }
     painters.push((style) => {
@@ -157,8 +216,7 @@ function labelSprite(
     return label
 }
 
-function cameraAt({ x, y }: Point): THREE.OrthographicCamera {
-    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, CAMERA_DISTANCE * 2)
+function lookFrom(camera: THREE.OrthographicCamera, { x, y }: Point) {
     const flat = Math.cos(ELEVATION) * CAMERA_DISTANCE
     camera.position.set(
         x + flat * Math.sin(AZIMUTH),
@@ -166,11 +224,10 @@ function cameraAt({ x, y }: Point): THREE.OrthographicCamera {
         y + flat * Math.cos(AZIMUTH)
     )
     camera.lookAt(x, 0, y)
-    return camera
 }
 
 /** host いっぱいの canvas に描く。WebGL が使えないときは例外を投げる。 */
-export function createScene(host: HTMLElement, { model, start, center, viewLength }: SceneOptions): WalkScene {
+export function createScene(host: HTMLElement, { model, start, center, viewLength, walking }: SceneOptions): WalkScene {
     const pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO)
     const painters: Painter[] = []
     const scene = new THREE.Scene()
@@ -185,34 +242,58 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
         ),
         ...model.propLabels.map((label) => labelSprite(label, PROP_LABEL, pixelRatio, painters)),
     ]
+    const fixed = boxMeshes(model.boxes, painters)
+    const climber = climberOf(model.climber, painters)
+    place(climber.group, start.position, start.facing)
+    const mark = walking ? walkingParts(climber.parts, painters) : null
+    if (mark) scene.add(mark)
     scene.add(
         new THREE.AmbientLight(0xffffff, AMBIENT_INTENSITY),
         sun,
-        ...boxMeshes(model.boxes, painters),
-        climberOf(model.climber, start, painters),
+        ...fixed,
+        climber.group,
         ...labels.map(({ sprite }) => sprite)
     )
-    const camera = cameraAt(center)
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, CAMERA_DISTANCE * 2)
+    lookFrom(camera, center)
 
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     renderer.setPixelRatio(pixelRatio)
+    renderer.localClippingEnabled = true
     renderer.domElement.style.display = "block"
     host.append(renderer.domElement)
 
     let size = ""
     const sizeOfHost = () => `${host.clientWidth}x${host.clientHeight}`
+    // 登山者に重なる札を薄くする。画面の向きにそろえた座標の長方形どうしで比べる
+    const fade = (unit: number) => {
+        camera.updateMatrixWorld()
+        climber.group.updateMatrixWorld()
+        const toView = camera.matrixWorldInverse.clone().multiply(climber.group.matrixWorld)
+        const { min, max } = climber.bounds.clone().applyMatrix4(toView)
+        for (const { sprite } of labels) {
+            const { x, y } = sprite.position.clone().applyMatrix4(camera.matrixWorldInverse)
+            const [halfWidth, halfHeight] = [sprite.scale.x / 2, (LABEL_HEIGHT * unit) / 2]
+            const overlaps = x - halfWidth < max.x && x + halfWidth > min.x && y - halfHeight < max.y && y + halfHeight > min.y
+            sprite.material.opacity = overlaps ? FADED_OPACITY : 1
+        }
+    }
     const draw = () => {
         const { clientWidth: width, clientHeight: height } = host
+        const resized = sizeOfHost() !== size
         size = sizeOfHost()
         if (!width || !height) return
         const unit = viewLength / Math.min(width, height) // 画面の 1px あたりの長さ
-        renderer.setSize(width, height)
-        camera.right = (width * unit) / 2
-        camera.left = -camera.right
-        camera.top = (height * unit) / 2
-        camera.bottom = -camera.top
-        camera.updateProjectionMatrix()
+        if (resized) {
+            renderer.setSize(width, height)
+            camera.right = (width * unit) / 2
+            camera.left = -camera.right
+            camera.top = (height * unit) / 2
+            camera.bottom = -camera.top
+            camera.updateProjectionMatrix()
+        }
         for (const { sprite, width } of labels) sprite.scale.set(width * unit, LABEL_HEIGHT * unit, 1)
+        if (walking) fade(unit)
         renderer.render(scene, camera)
     }
     const repaint = () => {
@@ -250,12 +331,45 @@ export function createScene(host: HTMLElement, { model, start, center, viewLengt
         themeObserver.observe(element, { attributeFilter: ["data-theme"] })
     }
     document.fonts.addEventListener("loadingdone", repaint)
+    // context が戻ると描く設定も消えるので、大きさを入れ直して描く
+    const restore = () => {
+        size = ""
+        repaint()
+    }
+    renderer.domElement.addEventListener("webglcontextrestored", restore)
+
+    const raycaster = new THREE.Raycaster()
+    const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+    const propSprites = labels.slice(model.labels.length).map(({ sprite }) => sprite)
 
     return {
+        show({ position, facing, swing, camera: center, mark: destination }) {
+            place(climber.group, position, facing)
+            climber.limbs.forEach((limb, i) => (limb.rotation.x = i === 0 ? swing : -swing))
+            lookFrom(camera, center)
+            if (mark) {
+                mark.visible = destination !== null
+                if (destination) mark.position.set(destination.x, MARK.height, destination.y)
+            }
+            draw()
+        },
+        pick(clientX, clientY) {
+            const { left, top, width, height } = renderer.domElement.getBoundingClientRect()
+            const at = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2)
+            scene.updateMatrixWorld()
+            camera.updateMatrixWorld()
+            raycaster.setFromCamera(at, camera)
+            // 札は最後に描くので、箱より先に調べる。部屋の札・登山者・印は調べないので通り抜ける
+            const [label] = raycaster.intersectObjects(propSprites, false)
+            const hit = label ? label.object.position : raycaster.intersectObjects(fixed, false)[0]?.point
+            const point = hit ?? raycaster.ray.intersectPlane(ground, new THREE.Vector3())!
+            return { x: point.x, y: point.z }
+        },
         dispose() {
             resizeObserver.disconnect()
             themeObserver.disconnect()
             document.fonts.removeEventListener("loadingdone", repaint)
+            renderer.domElement.removeEventListener("webglcontextrestored", restore)
             release()
         },
     }

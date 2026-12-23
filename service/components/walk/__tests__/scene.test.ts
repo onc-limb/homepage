@@ -7,7 +7,7 @@ import { getEntries } from "@/lib/building/entries"
 import { FLOORS, findFloor, type FloorId } from "@/lib/building/floors"
 import { layoutFloor, projectTopDown, type Point } from "@/lib/building/layout"
 import { buildFurniture } from "@/lib/walk/furniture"
-import { buildModel, type Box, type Label } from "@/lib/walk/model"
+import { buildModel, type Box, type Label, type Model } from "@/lib/walk/model"
 import { buildProps } from "@/lib/walk/props"
 import { itemBoxes, propLabels } from "@/lib/walk/shapes"
 import { buildWorld } from "@/lib/walk/world"
@@ -15,7 +15,7 @@ import { buildWorld } from "@/lib/walk/world"
 import { createScene, WALK_VIEW_LENGTH, type SceneOptions, type WalkScene } from "../scene"
 
 /**
- * createScene contract tests. Reference: order.md AC-2〜AC-6, Issue #411 / AC-5・AC-6, Issue #412
+ * createScene contract tests. Reference: order.md AC-2〜AC-6, Issue #411 / AC-5・AC-6, Issue #412 / AC-4・AC-5・AC-8〜AC-10, Issue #413
  * WebGLRenderer と canvas の 2D だけを偽物にし、描くときに渡された scene と camera から、画面に出るものを確かめる。
  */
 
@@ -28,6 +28,7 @@ const { FakeRenderer, renderers } = vi.hoisted(() => {
     class FakeRenderer {
         domElement = document.createElement("canvas")
         frames: Frame[] = []
+        localClippingEnabled = false
         live = new Set<object>() // GPU に載ったまま捨てられていないもの
         setPixelRatio = vi.fn()
         setSize = vi.fn()
@@ -217,6 +218,13 @@ const expectedBoxes = (boxes: readonly Box[], theme: Theme, place = (point: Poin
         })
         .sort()
 
+const climberBoxes = ({ climber }: Model): Box[] => [...climber.legs, ...climber.body]
+// 足元の中心が原点で +y を向く形を、position に立って facing を向く所へ移す
+const placeAt = (position: Point, facing: Point) => ({ x, y }: Point) => ({
+    x: position.x + x * facing.y + y * facing.x,
+    y: position.y - x * facing.x + y * facing.y,
+})
+
 const toScreen = (camera: THREE.Camera, position: THREE.Vector3) => {
     const { x, y } = position.clone().project(camera)
     return { x: (x * host.clientWidth) / 2, y: (-y * host.clientHeight) / 2 }
@@ -245,11 +253,7 @@ describe("boxes", () => {
         const options = await optionsOf(id)
         const { position, facing } = options.start
         const { climber, shadows } = partsOf(draw(options).scene)
-        const place = ({ x, y }: Point) => ({
-            x: position.x + x * facing.y + y * facing.x,
-            y: position.y - x * facing.x + y * facing.y,
-        })
-        expect(drawnBoxes(climber)).toEqual(expectedBoxes(options.model.climber, "dark", place))
+        expect(drawnBoxes(climber)).toEqual(expectedBoxes(climberBoxes(options.model), "dark", placeAt(position, facing)))
 
         expect(shadows.map((shadow) => [...colorsOf(shadow), shadow.material.opacity])).toEqual([["#000000", 0.25]])
         const { min, max } = new THREE.Box3().setFromObject(shadows[0])
@@ -335,7 +339,7 @@ describe("theme", () => {
     const expectedLook = ({ model }: SceneOptions, theme: Theme) => ({
         background: colorIn(theme, "--ds-bg"),
         boxes: expectedBoxes(model.boxes, theme),
-        climber: sorted(model.climber.map(({ color }) => colorIn(theme, color))),
+        climber: sorted(climberBoxes(model).map(({ color }) => colorIn(theme, color))),
         labelColors: model.labels.map(() => sorted([colorIn(theme, "--ds-bg"), colorIn(theme, "--ds-fg")])),
     })
 
@@ -469,5 +473,172 @@ describe("drawing and disposing", () => {
         expect(renderer.dispose).toHaveBeenCalled()
         expect(renderer.forceContextLoss).toHaveBeenCalled()
         expect([host.childElementCount, resizeObservers.size]).toEqual([0, 0])
+    })
+})
+
+describe("walking", () => {
+    type Pose = Parameters<WalkScene["show"]>[0]
+    const HERE: Point = { x: 300, y: 260 }
+    const AWAY: Point = { x: 100, y: 260 }
+    const setUpWalk = async (change: (model: Model) => Model = (model) => model) => {
+        const { options } = await furnishedOf("1f")
+        const frame = draw({ ...options, model: change(options.model), viewLength: WALK_VIEW_LENGTH, walking: true })
+        const show = (pose: Partial<Pose> = {}) =>
+            frame.walk.show({ position: HERE, facing: { x: 1, y: 0 }, swing: 0, camera: HERE, mark: null, ...pose })
+        const pickAt = (x: number, up: number, y: number) => {
+            const at = toScreen(frame.camera, new THREE.Vector3(x, up, y))
+            return frame.walk.pick(10 + 400 + at.x, 20 + 200 + at.y)
+        }
+        return { ...frame, options, show, pickAt }
+    }
+    const isGhost = ({ material }: Drawn) => material.depthFunc === THREE.GreaterDepth
+    const isLit = ({ material }: Drawn) => material instanceof THREE.MeshLambertMaterial
+    const solidClimber = (scene: THREE.Scene) => partsOf(scene).climber.filter(isLit)
+    const ghostsOf = (scene: THREE.Scene) => {
+        const ghosts: Drawn[] = []
+        scene.traverse((object) => void (object instanceof THREE.Mesh && isGhost(object) && ghosts.push(object)))
+        return ghosts
+    }
+    // 目的地の印は、見えている物のうち半径 9 の輪
+    const marksOf = (scene: THREE.Scene) => {
+        const marks: Drawn[] = []
+        scene.traverseVisible((object) => {
+            if (!(object instanceof THREE.Mesh)) return
+            const box = new THREE.Box3().setFromObject(object)
+            const { x, y, z } = box.getSize(new THREE.Vector3())
+            if (Math.abs(x - 18) < 0.2 && Math.abs(z - 18) < 0.2 && y < 0.1) marks.push(object as Drawn)
+        })
+        return marks
+    }
+
+    beforeEach(() => {
+        const box = { left: 10, top: 20, x: 10, y: 20, width: 800, height: 400, right: 810, bottom: 420, toJSON: () => ({}) }
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(box)
+    })
+
+    it("moves the climber and the camera, and draws once each time", async () => {
+        const { scene, camera, options, renderer, show } = await setUpWalk()
+        const before = renderer.frames.length
+        show({ position: AWAY, camera: { x: 150, y: 270 } })
+        expect(renderer.frames).toHaveLength(before + 1)
+        expect(drawnBoxes(solidClimber(scene))).toEqual(expectedBoxes(climberBoxes(options.model), "dark", placeAt(AWAY, { x: 1, y: 0 })))
+        const { x, y } = toScreen(camera, new THREE.Vector3(150, 0, 270))
+        expect([x, y].map(Math.abs).every((offset) => offset < 1e-6)).toBe(true)
+    })
+
+    it("swings the legs the opposite ways from their tops and puts them back", async () => {
+        const { scene, options, show } = await setUpWalk()
+        const centers = () =>
+            solidClimber(scene)
+                .filter((mesh) => colorsOf(mesh)[0] === colorIn("dark", "--ds-map-wood-shade"))
+                .map((leg) => new THREE.Box3().setFromObject(leg, true).getCenter(new THREE.Vector3()))
+        show({ facing: { x: 0, y: 1 }, swing: 0.6 })
+        const legs = centers()
+        expect(legs).toHaveLength(2)
+        // 高さ 16 を軸に回ると、真ん中（8 下）は前後に 8 sin、上に 8 - 8 cos 動く
+        const forward = legs.map(({ z }) => z - HERE.y).sort((a, b) => a - b)
+        expect(forward[0]).toBeCloseTo(-8 * Math.sin(0.6), 3)
+        expect(forward[1]).toBeCloseTo(8 * Math.sin(0.6), 3)
+        for (const { y } of legs) expect(y).toBeCloseTo(16 - 8 * Math.cos(0.6), 3)
+
+        show({ swing: 0 })
+        expect(drawnBoxes(solidClimber(scene))).toEqual(expectedBoxes(climberBoxes(options.model), "dark", placeAt(HERE, { x: 1, y: 0 })))
+    })
+
+    it("shows only the hidden part of the climber as a silhouette in one color", async () => {
+        const { scene, options, renderer, show } = await setUpWalk()
+        show()
+        const ghosts = ghostsOf(scene)
+        const silhouette = climberBoxes(options.model).map((box): Box => ({ ...box, pattern: "plain", color: "--ds-accent" }))
+        expect(drawnBoxes(ghosts)).toEqual(expectedBoxes(silhouette, "dark", placeAt(HERE, { x: 1, y: 0 })))
+        for (const { material } of ghosts) {
+            expect(material).toBeInstanceOf(THREE.MeshBasicMaterial)
+            expect(material).toMatchObject({ depthTest: true, depthWrite: false })
+            // 敷物（上面 3.2）に埋まる足の裏は出さない
+            const [plane, ...others] = material.clippingPlanes!
+            expect([plane.distanceToPoint(new THREE.Vector3(0, 3.2, 0)) < 0, others]).toEqual([true, []])
+        }
+        expect(renderer.localClippingEnabled).toBe(true)
+        // three は、透ける物を透けない物の後に描き、その中では renderOrder の順に描く
+        const orders = (objects: (Drawn | THREE.Sprite)[]) => objects.map(({ material, renderOrder }) => (material.transparent ? 1000 : 0) + renderOrder)
+        const { fixed, labels } = partsOf(scene)
+        const [boxes, hidden, climber, names] = [fixed.filter(isLit), ghosts, solidClimber(scene), labels].map(orders)
+        expect(Math.max(...boxes)).toBeLessThan(Math.min(...hidden))
+        expect(Math.max(...hidden)).toBeLessThan(Math.min(...climber))
+        expect(Math.max(...climber)).toBeLessThan(Math.min(...names))
+        expect(ghostsOf(draw(options).scene)).toEqual([]) // 動かない絵には要らない
+    })
+
+    it("marks the destination above the rugs until it is taken away", async () => {
+        const { scene, show } = await setUpWalk()
+        show()
+        expect(marksOf(scene)).toEqual([])
+        show({ mark: AWAY })
+        const [mark, ...others] = marksOf(scene)
+        expect(others).toEqual([])
+        const { x, y, z } = new THREE.Box3().setFromObject(mark).getCenter(new THREE.Vector3())
+        expect([x, z]).toEqual([expect.closeTo(AWAY.x, 1), expect.closeTo(AWAY.y, 1)])
+        expect(y).toBeGreaterThan(3.2)
+        // 家具の陰でも見え、登山者よりは後ろになる
+        expect(mark.material.depthTest).toBe(false)
+        expect(mark.renderOrder).toBeLessThan(Math.min(...solidClimber(scene).map(({ renderOrder }) => renderOrder)))
+        expect(colorsOf(mark)).toEqual([colorIn("dark", "--ds-accent")])
+        const position = mark.geometry.getAttribute("position")
+        const radii = Array.from({ length: position.count }, (_, i) => {
+            const vertex = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mark.matrixWorld)
+            return Math.hypot(vertex.x - AWAY.x, vertex.z - AWAY.y)
+        })
+        expect([Math.min(...radii), Math.max(...radii)]).toEqual([expect.closeTo(6, 3), expect.closeTo(9, 3)])
+        show()
+        expect(marksOf(scene)).toEqual([])
+    })
+
+    it("fades a label only while the climber overlaps it on the screen", async () => {
+        const { scene, show } = await setUpWalk()
+        for (const { position: { x, y: up, z }, scale, material } of partsOf(scene).labels) {
+            // 高さ 20 の体が札と重なって見える床の点。across は画面の右へずらす長さ
+            const behind = ((up - 20) * Math.sqrt(3)) / Math.SQRT2
+            const opacityAt = (across: number) => {
+                const [right, camera] = [across / Math.SQRT2, { x, y: z }]
+                show({ position: { x: x - behind + right, y: z - behind - right }, camera })
+                return material.opacity
+            }
+            const half = scale.x / 2
+            expect([half + 24, half - 1, 0, half + 24].map(opacityAt)).toEqual([1, 0.25, 0.25, 1])
+        }
+    })
+
+    it("picks the first surface, the props by their labels, and the ground outside", async () => {
+        const { options, pickAt, show } = await setUpWalk()
+        show()
+        const expectNear = (point: Point, x: number, y: number) => expect([point.x, point.y]).toEqual([expect.closeTo(x, 2), expect.closeTo(y, 2)])
+        expectNear(pickAt(200, 7, 233), 200, 233) // 低い壁の廊下側の面
+        expectNear(pickAt(345, 25, 115), 345, 115) // 机の上の、机の札にかからない所
+        expectNear(pickAt(900, 0, 300), 900, 300)
+        for (const { position: { x, y }, altitude } of options.model.propLabels) expectNear(pickAt(x, altitude, y), x, y)
+    })
+
+    it("picks through the climber, the mark and the labels of the rooms", async () => {
+        const { options, pickAt, show } = await setUpWalk()
+        const targets = [[HERE.x, 20, HERE.y], [HERE.x + 7.5, 3.6, HERE.y], ...options.model.labels.map(({ position }) => [position.x, 34, position.y])]
+        show({ mark: HERE })
+        const picked = targets.map(([x, up, y]) => pickAt(x, up, y))
+        const bare = await setUpWalk((model) => ({ ...model, labels: [] }))
+        bare.show({ position: { x: 5000, y: 5000 } })
+        expect(picked).toEqual(targets.map(([x, up, y]) => bare.pickAt(x, up, y)))
+    })
+
+    it("draws again when the lost context comes back, but not after dispose", async () => {
+        const { renderer, walk } = await setUpWalk()
+        const [before, resized] = [renderer.frames.length, renderer.setSize.mock.calls.length]
+        const restore = () => ["webglcontextlost", "webglcontextrestored"].forEach((type) => renderer.domElement.dispatchEvent(new Event(type)))
+        restore()
+        expect(renderer.frames).toHaveLength(before + 1)
+        expect(renderer.setSize.mock.calls.length).toBeGreaterThan(resized)
+
+        opened.delete(walk)
+        walk.dispose()
+        restore()
+        expect([renderer.frames.length, renderer.live.size]).toEqual([before + 1, 0])
     })
 })
