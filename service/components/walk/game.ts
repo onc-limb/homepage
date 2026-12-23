@@ -4,26 +4,30 @@ import { PREFERS_REDUCED_MOTION_QUERY } from "@/components/ds/motion-styles"
 import type { Point } from "@/lib/building/layout"
 import type { Model } from "@/lib/walk/model"
 import { bobOf, cancel, EYE_HEIGHT, follow, isMoveKey, look, press, step, swingOf, type View, type Walker } from "@/lib/walk/motion"
-import type { Prop } from "@/lib/walk/props"
+import { propInReach, type Prop } from "@/lib/walk/props"
 import type { World } from "@/lib/walk/world"
 
-import { createScene, type Pose } from "./scene"
+import { createScene, WALK_VIEW_LENGTH, type Pose } from "./scene"
 
 export interface GameOptions {
     world: World
     props: readonly Prop[]
     model: Model
-    viewLength: number
+    start?: World["start"] // 省くと階の始まり
     onArrive(prop: Prop): void
+    /** 手の届く物が変わったとき。始めた所で届く物は createGame の中で知らせる。 */
+    onReach(prop: Prop | null): void
+    /** 初めて歩いたときに 1 回。 */
+    onWalk(): void
 }
 
 const FIRST_SECONDS = 1 / 60 // 止まっていた後の 1 フレーム目には、前の時刻が無い
 const TAP_SLOP = 8 // 画面の px。これより動いたら押したことにしない
 
 /** host を歩ける所にする。WebGL が使えないときは例外を投げる。 */
-export function createGame(host: HTMLElement, { world, props, model, viewLength, onArrive }: GameOptions) {
-    const { position, facing } = world.start
-    const scene = createScene(host, { model, start: world.start, center: position, viewLength, walking: true })
+export function createGame(host: HTMLElement, { world, props, model, start = world.start, onArrive, onReach, onWalk }: GameOptions) {
+    const { position, facing } = start
+    const scene = createScene(host, { model, start, center: position, viewLength: WALK_VIEW_LENGTH, walking: true })
     let walker: Walker = { position, facing, path: [], goal: null, walked: 0, pitch: 0, aimed: false }
     let view: View = "above"
     let camera = position
@@ -32,6 +36,16 @@ export function createGame(host: HTMLElement, { world, props, model, viewLength,
     let last: number | null = null
     let drawn = JSON.stringify({ position, facing, swing: 0, camera, mark: null, eye: null } satisfies Pose)
     const keys = new Set<string>()
+    let reached: Prop | null = null
+    let walked = false
+    let paused = false
+
+    const tellReach = () => {
+        const prop = propInReach(world, props, walker.position)
+        if (prop === reached) return
+        reached = prop
+        onReach(prop)
+    }
 
     const tick = (now: number) => {
         handle = null
@@ -59,7 +73,12 @@ export function createGame(host: HTMLElement, { world, props, model, viewLength,
         }
         if (changed || keys.size > 0 || walker.path.length > 0 || (walker.goal && !looking)) request()
         else last = null
-        // 知らせた先で dispose されてもよいように、最後に呼ぶ
+        // 知らせた先で dispose されてもよいように、描いて次のフレームを決めた後に呼ぶ
+        if (!walked && walker.walked > 0) {
+            walked = true
+            onWalk()
+        }
+        tellReach()
         if (result.arrived) onArrive(result.arrived)
     }
     const request = () => {
@@ -74,7 +93,7 @@ export function createGame(host: HTMLElement, { world, props, model, viewLength,
 
     listen<KeyboardEvent>(host, "keydown", (event) => {
         const { target, code, ctrlKey, altKey, metaKey } = event
-        if (target !== host || ctrlKey || altKey || metaKey || !isMoveKey(code)) return
+        if (paused || target !== host || ctrlKey || altKey || metaKey || !isMoveKey(code)) return
         event.preventDefault()
         keys.add(code)
         walker = cancel(walker) // 次のフレームより前に離しても、歩く先は取り消す
@@ -98,7 +117,7 @@ export function createGame(host: HTMLElement, { world, props, model, viewLength,
     }
 
     listen<PointerEvent>(host, "pointerdown", ({ isPrimary, button, pointerId, clientX, clientY }) => {
-        if (!isPrimary) return
+        if (paused || !isPrimary) return
         const at = { x: clientX, y: clientY }
         pressed = button === 0 ? { id: pointerId, at, last: at, looking: false } : null
         if (pressed) host.focus({ preventScroll: true })
@@ -131,7 +150,19 @@ export function createGame(host: HTMLElement, { world, props, model, viewLength,
     listen(window, "pointerup", lift)
     listen(window, "pointercancel", lift)
 
+    tellReach()
+
     return {
+        /** 止めている間は、キーも押すのも受けない。視点は変えられる。 */
+        setPaused(next: boolean) {
+            paused = next
+            if (!next) return
+            release()
+            pressed = null
+            walker = cancel(walker)
+            request()
+        },
+        place: () => ({ position: walker.position, facing: walker.facing }),
         setView(next: View) {
             if (next === view) return
             view = next
@@ -150,3 +181,5 @@ export function createGame(host: HTMLElement, { world, props, model, viewLength,
         },
     }
 }
+
+export type Game = ReturnType<typeof createGame>
