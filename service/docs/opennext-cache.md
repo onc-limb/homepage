@@ -16,7 +16,7 @@
 | `enableCacheInterception` | 指定なし | 同上 |
 | キャッシュの写し | `opennextjs-cloudflare build && opennextjs-cloudflare populateCache local` | `wrangler.jsonc` の `build.command` |
 | static assets | `.open-next/assets`（binding は `ASSETS`） | `wrangler.jsonc` |
-| Cloudflare のリソース | `send_email` のみ。R2・D1・KV・Durable Objects は無い | `wrangler.jsonc` |
+| Cloudflare のリソース | `send_email` と `ratelimits`（問い合わせの送信回数の制限）のみ。R2・D1・KV・Durable Objects は無い | `wrangler.jsonc` |
 
 - ビルドで事前に描いたページ（`/`、`/3f/portfolios` など）と、作品ごとの OG 画像は、`populateCache local` が `.open-next/assets/cdn-cgi/_next_cache/` に写す。Worker は、キャッシュの値を `ASSETS` から読む。
 - 書き込みはできない。キャッシュに書こうとすると、`Failed to set to read-only cache` のログが出る（3 節の記録）。
