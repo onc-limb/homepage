@@ -1,4 +1,5 @@
 import { PERMANENT_REDIRECTS } from './lib/redirects.mjs'
+import { SECURITY_HEADERS } from './lib/security-headers.mjs'
 
 const isProduction = process.env.NODE_ENV === 'production'
 
@@ -33,6 +34,10 @@ const nextConfig = {
     },
     async redirects() {
         return PERMANENT_REDIRECTS
+    },
+    poweredByHeader: false,
+    async headers() {
+        return [{ source: '/:path*', headers: SECURITY_HEADERS }]
     },
 };
 export default nextConfig;
