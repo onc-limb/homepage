@@ -24,13 +24,20 @@ export function contactCategoryLabel(value: string): string {
     return CONTACT_CATEGORIES.find((c) => c.value === value)?.label ?? value
 }
 
+/**
+ * 1 行の項目に許す文字。改行などが通知の件名・見出しに混ざらないよう、
+ * 制御文字（Cc）と行区切り・段落区切りを断る。
+ */
+const SINGLE_LINE_PATTERN = /^[^\p{Cc}\u2028\u2029]*$/u
+
 /** 送信者が実際に入力する項目。クライアント・サーバーの双方で使う。 */
 export const contactFormSchema = z.object({
     name: z
         .string()
         .trim()
         .min(1, "お名前を入力してください")
-        .max(100, "お名前は100文字以内で入力してください"),
+        .max(100, "お名前は100文字以内で入力してください")
+        .regex(SINGLE_LINE_PATTERN, "お名前は改行などを含まない1行で入力してください"),
     email: z
         .string()
         .trim()
@@ -41,6 +48,7 @@ export const contactFormSchema = z.object({
         .string()
         .trim()
         .max(100, "会社・組織名は100文字以内で入力してください")
+        .regex(SINGLE_LINE_PATTERN, "会社・組織名は改行などを含まない1行で入力してください")
         .optional()
         .or(z.literal("")),
     category: z.enum(categoryValues, {
