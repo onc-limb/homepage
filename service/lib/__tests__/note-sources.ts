@@ -6,11 +6,19 @@ import type { NoteSource } from "@/lib/notes"
  * no sample md is placed in docs/notes.
  */
 
-type NoteFields = { id: string; title?: string; topics?: string[]; updatedAt?: string; publish?: boolean }
+type NoteFields = {
+    id: string
+    title?: string
+    topics?: string[]
+    updatedAt?: string
+    publish?: boolean
+    body?: string
+}
+type BookFields = NoteFields & { author: string; isbn?: string; officialUrl?: string; readAt?: string }
 
 const source = (
     folder: "thoughts" | "books",
-    { id, title = `title ${id}`, topics = [], updatedAt = "2026-01-02T00:00:00+09:00", publish = true }: NoteFields,
+    { id, title = `title ${id}`, topics = [], updatedAt = "2026-01-02T00:00:00+09:00", publish = true, body = "本文" }: NoteFields,
     kindLines: string[],
 ): NoteSource => ({
     key: `./${folder}/${id}.md`,
@@ -24,12 +32,18 @@ const source = (
         `publish: ${publish}`,
         ...kindLines,
         "---",
-        "本文",
+        body,
         "",
     ].join("\n"),
 })
 
 export const thoughtSource = (fields: NoteFields): NoteSource => source("thoughts", fields, ["kind: thought"])
 
-export const bookSource = ({ author, ...fields }: NoteFields & { author: string }): NoteSource =>
-    source("books", fields, ["kind: book", `author: ${JSON.stringify(author)}`])
+export const bookSource = ({ author, isbn, officialUrl, readAt, ...fields }: BookFields): NoteSource =>
+    source("books", fields, [
+        "kind: book",
+        `author: ${JSON.stringify(author)}`,
+        ...Object.entries({ isbn, officialUrl, readAt })
+            .filter(([, value]) => value !== undefined)
+            .map(([key, value]) => `${key}: ${JSON.stringify(value)}`),
+    ])

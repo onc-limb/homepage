@@ -69,11 +69,11 @@ type ProseProps = {
     markdown: string
 }
 
-/** Renders Markdown with ds tokens. Raw HTML in the text is not rendered (no rehype-raw). */
+/** Renders Markdown with ds tokens. Raw HTML in the text (tags and comments) is dropped, not shown as text. */
 export function Prose({ markdown }: ProseProps) {
     return (
         <div className={PROSE_BODY}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS} skipHtml>
                 {markdown}
             </ReactMarkdown>
         </div>
