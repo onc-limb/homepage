@@ -87,6 +87,36 @@ describe("notifySlack", () => {
         expect(body).toContain("&amp;")
     })
 
+    it.each([
+        ["<!channel>", "&lt;!channel&gt;"],
+        ["<https://example.com|x>", "&lt;https://example.com|x&gt;"],
+        ["A&B", "A&amp;B"],
+    ])("text の名前 %s もエスケープする", async (name, escaped) => {
+        const fetchMock = mockFetch()
+
+        await notifySlack({ ...contact, name })
+
+        const { text } = sentPayload(fetchMock)
+        expect(text).toContain(escaped)
+        expect(text).not.toContain(name)
+    })
+
+    it("名前に記号があってもメンションはエスケープしない", async () => {
+        vi.stubEnv("SLACK_MENTION", "<!here>")
+        const fetchMock = mockFetch()
+
+        await notifySlack({ ...contact, name: "<A&B>" })
+
+        const payload = sentPayload(fetchMock)
+        expect(payload.text).toBe(
+            `<!here> 新しいお問い合わせ: &lt;A&amp;B&gt; 様（${contact.categoryLabel}）`
+        )
+        expect(payload.blocks).toContainEqual({
+            type: "section",
+            text: { type: "mrkdwn", text: "<!here>" },
+        })
+    })
+
     it("会社名が空なら未記入と表示する", async () => {
         const fetchMock = mockFetch()
 

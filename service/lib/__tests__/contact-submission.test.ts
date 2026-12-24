@@ -72,6 +72,19 @@ describe("submitContact（正常系）", () => {
         })
     })
 
+    it("本文の途中の改行はそのまま保存と通知に渡す", async () => {
+        const message = "1 行目のご相談です。\n2 行目の補足です。"
+
+        await submitContact(buildFormData({ message }))
+
+        expect(createContact).toHaveBeenCalledWith(
+            expect.objectContaining({ message })
+        )
+        expect(notifyContact).toHaveBeenCalledWith(
+            expect.objectContaining({ message })
+        )
+    })
+
     it("会社名が未入力なら null として保存する", async () => {
         await submitContact(buildFormData({ company: "" }))
 
@@ -150,6 +163,25 @@ describe("submitContact（異常系）", () => {
         }
         expect(createContact).not.toHaveBeenCalled()
     })
+
+    it.each([
+        ["name", "お名前は改行などを含まない1行で入力してください"],
+        ["company", "会社・組織名は改行などを含まない1行で入力してください"],
+    ] as const)(
+        "%s の途中に改行があれば、保存も通知もしない",
+        async (field, message) => {
+            const result = await submitContact(
+                buildFormData({ [field]: "前\n後" })
+            )
+
+            expect(result.status).toBe("error")
+            if (result.status === "error") {
+                expect(result.fieldErrors?.[field]).toEqual([message])
+            }
+            expect(createContact).not.toHaveBeenCalled()
+            expect(notifyContact).not.toHaveBeenCalled()
+        }
+    )
 
     it("保存に失敗したらメールでの連絡先を案内し、通知は行わない", async () => {
         vi.mocked(createContact).mockRejectedValueOnce(new Error("db down"))
