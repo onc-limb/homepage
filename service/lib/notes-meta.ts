@@ -20,6 +20,6 @@ export const noteDate = (note: Pick<Note, "updatedAt">): string => note.updatedA
 export const noteExcerpt = (note: Note): string =>
     note.kind === "book" ? note.author : note.topics.join(SEPARATOR)
 
-/** 一覧の行の説明。topics に、本は著者を先に足す */
+/** 一覧の行の説明。topics に、本は著者を先に足す（著者が空の本は topics だけ） */
 export const noteDescription = (note: Note): string =>
-    (note.kind === "book" ? [note.author, ...note.topics] : note.topics).join(SEPARATOR)
+    (note.kind === "book" ? [note.author, ...note.topics] : note.topics).filter(Boolean).join(SEPARATOR)

@@ -141,6 +141,13 @@ describe("note list rows", () => {
         ])
     })
 
+    it("starts the description with the topics when a book has no author", async () => {
+        notes.sources = [bookSource({ id: "no-author", title: "著者のない本", author: "", topics: ["設計", "歴史"], updatedAt: "2026-05-01T09:00:00+09:00" })]
+        expect(rowsOf(await renderMain(BooksPage as RenderPage))).toEqual([
+            ["/3f/books/no-author", "2026-05-01no-author著者のない本設計 · 歴史"],
+        ])
+    })
+
     it("draws both lists in the same way", async () => {
         notes.sources = [
             thoughtSource({ id: "a", topics: ["設計"] }),
