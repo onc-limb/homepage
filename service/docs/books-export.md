@@ -39,7 +39,7 @@ pnpm exec tsx --env-file=.env.local scripts/export-books-to-notes.ts
 | `isbn` / `official_url` | `isbn` / `officialUrl`（値があるときだけ） |
 | （なし） | `kind: book`、`publish: false`。`readAt` は書かない |
 | `memo` | 本文（無ければ空） |
-| `publisher`・`published_year`・`ogp_image`・`is_read` | 本文の先頭の HTML コメント 1 つ（今の `Prose` は生の HTML を文字として出すので、本の本文を画面に出す前に `Prose` で落とす必要がある） |
+| `publisher`・`published_year`・`ogp_image`・`is_read` | 本文の先頭の HTML コメント 1 つ（`Prose` が生の HTML を落とすので、画面には出ない） |
 
 HTML コメントは次の形で、値は JSON（`null` も残る。`<` と `>` は `\u003c`・`\u003e`）。
 
