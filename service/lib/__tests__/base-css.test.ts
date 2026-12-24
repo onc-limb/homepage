@@ -114,6 +114,12 @@ describe("base CSS of every page (app/globals.css @layer base)", () => {
         expect(decls).toEqual({ "font-family": "var(--ds-font)" })
     })
 
+    it("drops the frame of a button by its width only, so that the border utilities can draw one", () => {
+        const { decls } = baseRule(["button"])
+        expect(decls["border-width"]).toBe("0")
+        expect(Object.keys(decls).filter((name) => /^border(-style)?$/.test(name))).toEqual([])
+    })
+
     describe("headings", () => {
         it("gives h1-h4 only margin: 0", () => {
             const { decls } = baseRule(HEADINGS)

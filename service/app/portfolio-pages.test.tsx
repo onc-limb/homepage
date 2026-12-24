@@ -225,7 +225,7 @@ describe("portfolio list page", () => {
 
     it("adds no decoration: no icons, images, inline styles, rounded corners, shadows or translucency", async () => {
         const main = withoutPeekBands(await renderListMain())
-        expect(main.querySelector("svg"), "no icons").toBeNull()
+        expect(main.querySelector('svg:not([data-part="planks"])'), "no icons").toBeNull()
         expect(main.querySelector("img"), "no images").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()
         const banned = elementsOf(main)
@@ -261,6 +261,28 @@ describe("portfolio detail static params and 404", () => {
         expect(metadata.title).toBe(project.title)
         expect(metadata.description).toBe(project.description)
         expect(String(metadata.alternates?.canonical)).toBe(absoluteUrl(`/3f/portfolios/${id}`))
+    })
+
+    it.each(LIST_ORDER)("points og:image and twitter:image of %s at its own 1200x630 image", async (id) => {
+        const project = byId(id)
+        const metadata = await detail.generateMetadata(params(id))
+        const ownImage = absoluteUrl(`/3f/portfolios/${id}/opengraph-image`)
+
+        const ogImages = (metadata.openGraph as { images?: unknown } | undefined)?.images as
+            | Array<{ url: string | URL; width?: number; height?: number; alt?: string }>
+            | undefined
+        expect(ogImages, "og:image").toHaveLength(1)
+        expect(absoluteUrl(String(ogImages![0].url))).toBe(ownImage)
+        expect(ogImages![0]).toMatchObject({ width: 1200, height: 630, alt: project.title })
+
+        const twitterImages = (metadata.twitter as { images?: unknown } | undefined)?.images as
+            | Array<string | URL | { url: string | URL }>
+            | undefined
+        expect(twitterImages, "twitter:image").toHaveLength(1)
+        const twitterImage = twitterImages![0]
+        const twitterUrl = typeof twitterImage === "object" && "url" in twitterImage ? twitterImage.url : twitterImage
+        expect(absoluteUrl(String(twitterUrl))).toBe(ownImage)
+        expect(JSON.stringify(metadata)).not.toContain("/og-default.png")
     })
 })
 
@@ -386,7 +408,7 @@ describe("portfolio detail architecture diagram", () => {
         for (const id of LIST_ORDER) {
             const main = await renderDetailMain(id)
             const svgs = main.querySelectorAll('svg[role="img"]')
-            expect(main.querySelectorAll("svg"), id).toHaveLength(id === "portfolio-site" ? 1 : 0)
+            expect(main.querySelectorAll('svg:not([data-part="planks"])'), id).toHaveLength(id === "portfolio-site" ? 1 : 0)
             if (id !== "portfolio-site") continue
             const elements = elementsOf(main)
             const prose = proseOf(main)

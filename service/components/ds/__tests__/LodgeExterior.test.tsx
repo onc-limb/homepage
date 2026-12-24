@@ -275,7 +275,9 @@ describe("LodgeExterior terrace and stair tower", () => {
         expect(terraces).toHaveLength(1)
         const terrace = terraces[0]
         expect(has(terrace, "bg-ds-map-deck"), "deck fill").toBe(true)
-        expect(terrace.querySelector(".border-ds-map-deck-joint"), "deck joints").not.toBeNull()
+        expect(terrace.querySelectorAll("svg"), "planks drawn as one svg").toHaveLength(1)
+        expect(terrace.querySelector(".fill-ds-map-deck-joint"), "deck joints").not.toBeNull()
+        expect(terrace.querySelectorAll("span"), "no span per joint").toHaveLength(0)
         expect(terrace.style.transform).toBe(TOP_DOWN_TRANSFORM)
     })
 

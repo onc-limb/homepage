@@ -57,7 +57,7 @@ describe("/design page", () => {
 
     describe.each(THEMES)("%s frame", (theme) => {
         it("lists every color token with its name, this theme's value and a swatch", () => {
-            expect(colorTokens).toHaveLength(27)
+            expect(colorTokens).toHaveLength(33)
             const el = frame(theme)
             const content = text(el)
             for (const token of colorTokens) {
@@ -172,7 +172,7 @@ describe("/design page", () => {
         })
 
         it("does not render icons or inline hard-coded values", () => {
-            expect(root.querySelector("svg")).toBeNull()
+            expect(root.querySelector('svg:not([data-part="planks"])')).toBeNull()
             for (const el of Array.from(root.querySelectorAll<HTMLElement>("[style]"))) {
                 const style = el.getAttribute("style") ?? ""
                 // No element, LodgeExterior included, may hard-code a colour inline.

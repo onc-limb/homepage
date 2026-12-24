@@ -322,9 +322,9 @@ describe("FloorMap materials", () => {
         deck: "bg-ds-map-deck",
     } as const
     const JOINT = {
-        wood: "border-ds-map-wood-joint",
-        stone: "border-ds-map-stone-joint",
-        deck: "border-ds-map-deck-joint",
+        wood: "fill-ds-map-wood-joint",
+        stone: "fill-ds-map-stone-joint",
+        deck: "fill-ds-map-deck-joint",
     } as const
 
     it.each(FLOOR_IDS)("draws %s in its floor material", (id) => {
@@ -338,16 +338,39 @@ describe("FloorMap materials", () => {
                 has(room, FLOOR_FILL[material]),
                 `${id} room floor ${FLOOR_FILL[material]}`
             ).toBe(true)
-            expect(
-                withClass(room, JOINT[material]).length,
-                `${id} room joints`
-            ).toBeGreaterThan(1)
+            expect(room.querySelectorAll("svg"), `${id} room planks drawn as one svg`).toHaveLength(1)
+            expect(room.querySelectorAll("span"), `${id} room: no span per joint`).toHaveLength(0)
+            expect(withClass(room, JOINT[material]), `${id} room joints`).toHaveLength(1)
             for (const other of Object.values(JOINT).filter(
                 (j) => j !== JOINT[material]
             )) {
                 expect(withClass(room, other), `${id}: no ${other}`).toHaveLength(0)
             }
         }
+    })
+
+    it("draws the deck and the entrance step of 1F in deck planks, one svg each", () => {
+        const root = mapRoot(render(<FloorMap layout={LAYOUTS["1f"]} />))
+        for (const part of ["deck", "entrance-step"]) {
+            const found = parts(root, part)
+            expect(found, part).toHaveLength(1)
+            expect(found[0].querySelectorAll("svg"), `${part} planks drawn as one svg`).toHaveLength(1)
+            expect(found[0].querySelectorAll("span"), `${part}: no span per joint`).toHaveLength(0)
+            expect(withClass(found[0], JOINT.deck), `${part} deck joints`).toHaveLength(1)
+            for (const other of [JOINT.wood, JOINT.stone]) {
+                expect(withClass(found[0], other), `${part}: no ${other}`).toHaveLength(0)
+            }
+        }
+    })
+
+    it.each(FLOOR_IDS)("draws the joints of %s with a fixed number of elements per surface", (id) => {
+        const root = mapRoot(render(<FloorMap layout={LAYOUTS[id]} />))
+        const planks = Array.from(root.querySelectorAll("svg"))
+        const surfaces = parts(root, "room").length + parts(root, "deck").length + parts(root, "entrance-step").length
+        expect(planks, "one svg per planked surface").toHaveLength(surfaces)
+        const counts = new Set(planks.map((svg) => svg.querySelectorAll("*").length + 1))
+        expect(counts.size, "the same element count on every surface").toBe(1)
+        expect([...counts][0], "elements of one Planks").toBeLessThanOrEqual(5)
     })
 
     it.each(FLOOR_IDS.filter((id) => MATERIAL_OF[id] !== "deck"))(
@@ -373,6 +396,62 @@ describe("FloorMap materials", () => {
         for (const room of parts(root, "room")) {
             expect(parts(room.parentElement!, "wall"), "rim").toHaveLength(1)
         }
+    })
+})
+
+describe("FloorMap stairs selection (static)", () => {
+    // PR #383 レビュー 12: PC の一覧で階段を選ぶと、地図の階段も部屋と同じ規則の枠（prompt 色の太い枠）になる。
+    // 階段は部屋の id とは別の stairsSelected で受け取り、押せる部品にはしない。
+    const layout = LAYOUTS["2f"]
+    const stairsOf = (root: Element): HTMLElement => {
+        const found = parts(root, "stairs")
+        expect(found, "stairs").toHaveLength(1)
+        return found[0]
+    }
+    const mapEdge = ["border-2", "border-ds-fg"]
+
+    it("frames the stairs like a selected room when stairsSelected is given", () => {
+        const root = mapRoot(render(<FloorMap layout={layout} stairsSelected />))
+        const stairs = stairsOf(root)
+        expect(stairs.getAttribute("data-selected")).toBe("true")
+        expect(has(stairs, "border-4"), "thick frame").toBe(true)
+        expect(has(stairs, "border-ds-prompt"), "prompt frame").toBe(true)
+        for (const cls of mapEdge) expect(has(stairs, cls), `no ${cls}`).toBe(false)
+    })
+
+    it("uses the same frame classes for the selected stairs as for a selected room", () => {
+        const roomRoot = mapRoot(render(<FloorMap layout={layout} selected={layout.rooms[0].id} />))
+        const room = parts(roomRoot, "room").find((el) => el.getAttribute("data-selected") === "true")!
+        const stairs = stairsOf(mapRoot(render(<FloorMap layout={layout} stairsSelected />)))
+        const frameClasses = (el: Element) => Array.from(el.classList).filter((c) => /^border-/.test(c)).sort()
+        expect(frameClasses(stairs)).toEqual(frameClasses(room))
+    })
+
+    it("keeps the normal map edge on the stairs when stairsSelected is not given or false", () => {
+        for (const element of [<FloorMap key="none" layout={layout} />, <FloorMap key="false" layout={layout} stairsSelected={false} />]) {
+            const stairs = stairsOf(mapRoot(render(element)))
+            expect(stairs.getAttribute("data-selected")).toBeNull()
+            expect(has(stairs, "border-ds-prompt")).toBe(false)
+            expect(has(stairs, "border-4")).toBe(false)
+            for (const cls of mapEdge) expect(has(stairs, cls), cls).toBe(true)
+        }
+    })
+
+    it("selects no room when only the stairs are selected, and keeps the stairs out of the buttons", () => {
+        const root = mapRoot(render(<FloorMap layout={layout} stairsSelected />))
+        const buttons = Array.from(root.querySelectorAll("button"))
+        expect(buttons).toHaveLength(layout.rooms.length)
+        for (const button of buttons) {
+            expect(button.getAttribute("aria-pressed")).toBe("false")
+            expect(button.getAttribute("data-selected")).toBeNull()
+        }
+        expect(stairsOf(root).tagName).not.toBe("BUTTON")
+        expect(stairsOf(root).closest("button")).toBeNull()
+        expect(parts(root, "label").filter((l) => has(l, "text-ds-prompt")), "no room label marked").toEqual([])
+    })
+
+    it("does not take the stairs as a room id in selected", () => {
+        expect(() => render(<FloorMap layout={layout} selected="stairs" />)).toThrow(FloorMapInputError)
     })
 })
 

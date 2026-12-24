@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 
+import { readSpec } from "@/lib/__tests__/design-system-spec"
+
 import {
     DOOR_OPEN_TRANSITION,
     ENTRANCE_FADE_TRANSITION,
@@ -8,6 +10,8 @@ import {
     LODGE_ZOOM_TRANSITION,
     PREFERS_REDUCED_MOTION_QUERY,
     ROOM_TRANSITION,
+    STAIRS_COVER_MS,
+    STAIRS_COVER_TRANSITION,
 } from "../motion-styles"
 import { parseTransition } from "./transition"
 
@@ -60,6 +64,15 @@ describe("motion-styles", () => {
             .flatMap(parseTransition)
             .map((t) => t.delayMs + t.durationMs)
         expect(LODGE_ENTER_MS).toBe(Math.max(...ends))
+    })
+
+    it("covers the walk and uncovers it on the stairs over .25s each, as the spec says", () => {
+        expect(parseTransition(STAIRS_COVER_TRANSITION)).toEqual([
+            { property: "opacity", durationMs: 250, delayMs: 0, easing: null },
+        ])
+        expect(STAIRS_COVER_MS).toBe(250)
+        const seconds = readSpec().match(/^\|[^|]*`STAIRS_COVER_TRANSITION`[^|]*\|\s*([\d.]+) 秒\s*\|/m)?.[1]
+        expect(Number(seconds) * 1000).toBe(STAIRS_COVER_MS)
     })
 
     it("names the reduced-motion media query", () => {

@@ -60,6 +60,12 @@
     --ds-map-tree-2: #2a6444;
     --ds-map-trunk: #4b3824;
     --ds-map-hill: #182f22;
+    --ds-map-rug: #7a3f32;
+    --ds-map-cream: #a89870;
+    --ds-map-sofa: #47695a;
+    --ds-map-cushion: #b98138;
+    --ds-map-fire: #ffa24f;
+    --ds-map-skin: #e8b98f;
 }
 
 :root[data-theme="light"],
@@ -93,6 +99,12 @@
     --ds-map-tree-2: #6c9f4c;
     --ds-map-trunk: #7a5a36;
     --ds-map-hill: #d3e2b3;
+    --ds-map-rug: #b3614a;
+    --ds-map-cream: #f0e2bd;
+    --ds-map-sofa: #6f9478;
+    --ds-map-cushion: #dda044;
+    --ds-map-fire: #ff9440;
+    --ds-map-skin: #e8b98f;
 }
 
 /* ============================================================
@@ -138,7 +150,7 @@
         font: inherit;
         color: inherit;
         background: none;
-        border: 0;
+        border-width: 0; /* not `border: 0`: it also resets the style, and no border utility could draw a frame */
         cursor: pointer;
         padding: 0;
     }

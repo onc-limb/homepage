@@ -1,4 +1,4 @@
-// Shared by Planks and FloorMap so layers clip their contents the same way.
+// Used by the FloorMap layers so they clip their contents the same way.
 export const CLIPPED_SURFACE = "absolute flex h-full w-full overflow-hidden"
 
 // Shared by KeyValue, the Prose blockquote and the contact success box so

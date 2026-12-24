@@ -17,7 +17,9 @@
     "minify": true,
     "keep_vars": true,
     "build": {
-        "command": "opennextjs-cloudflare build"
+        // populateCache が、事前に描いたページと OG 画像を assets に写す（open-next.config.ts の staticAssetsIncrementalCache が読む）。
+        // static assets の場合は写すだけで、外のリソースには書かない
+        "command": "opennextjs-cloudflare build && opennextjs-cloudflare populateCache local"
     },
     "assets": {
         "directory": ".open-next/assets",

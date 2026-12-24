@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Entry } from "@/lib/building/entries"
-import { FLOORS, findFloor, findGroup, toVirtualPath, type FloorId, type GroupSlug } from "@/lib/building/floors"
+import { ENTRANCE_FLOOR, FLOORS, findFloor, findGroup, toVirtualPath, type FloorId, type GroupSlug } from "@/lib/building/floors"
 import { buildGuideFloorData, type GuideFloorData, type GuideSelection } from "@/lib/building/guide"
 import { layoutFloor, type FloorLayout } from "@/lib/building/layout"
 import { litRoomsOn, runSearches, searchCounts } from "@/lib/building/searches"
@@ -19,7 +19,7 @@ import { FLOOR_MOVE_TRANSITION } from "@/components/ds/motion-styles"
 import { MAP_AND_GUIDE_COLUMNS } from "@/components/ds/screen-styles"
 import { TRIANGLE_CLIP } from "@/components/ds/surface-styles"
 
-import { InfoCenter } from "../InfoCenter"
+import { INITIAL_SELECTION, InfoCenter } from "../InfoCenter"
 
 vi.mock("next/link", () => ({
     default: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props} />,
@@ -102,7 +102,7 @@ const GUIDES = Object.fromEntries(
     FLOORS.map((floor) => [floor.id, buildGuideFloorData(LAYOUTS[floor.id], onFloor(floor.id))])
 ) as Record<FloorId, GuideFloorData>
 const SEARCHES = runSearches(ENTRIES)
-const AI = SEARCHES.find((result) => result.command === "grep -rl ai ~")!
+const AI = SEARCHES.find((result) => result.command === "grep -rliE 'ai|llm|ml|mlops|openai' ~")!
 const TREE = SEARCHES.find((result) => result.command === "tree -d -L 2 ~")!
 
 const FLOOR_ORDER = FLOORS.map((floor) => floor.id)
@@ -195,6 +195,16 @@ function searchButton(root: Element, label: string): HTMLButtonElement {
     expect(found, label).toHaveLength(1)
     return found[0]
 }
+
+const stairsOf = (layer: Element): HTMLElement => {
+    const found = Array.from(mapOf(layer).querySelectorAll<HTMLElement>('[data-part="stairs"]'))
+    expect(found, `stairs of ${layerFloor(layer)}`).toHaveLength(1)
+    return found[0]
+}
+const selectedStairs = (root: Element): FloorId[] =>
+    layers(root)
+        .filter((layer) => stairsOf(layer).getAttribute("data-selected") === "true")
+        .map(layerFloor)
 
 const litOnCurrentMap = (root: Element) =>
     Array.from(mapOf(currentLayer(root)).querySelectorAll('[data-part="room"][data-lit="true"]')).map((el) =>
@@ -336,6 +346,41 @@ describe("InfoCenter (interactive)", () => {
 
             expect(pressedRooms(container)).toEqual([])
             expect(pcText(container)).toContain(floorText("1f"))
+        })
+
+        it("selects the stairs on the current floor's map with 「階段」, and clears them with 「廊下へ戻る」", async () => {
+            await mount({ defaultSelection: { floor: "2f", focus: { kind: "floor" } } })
+            expect(selectedStairs(container), "none first").toEqual([])
+
+            await click(pcControl(container, "階段"))
+            expect(selectedStairs(container), "only the current floor").toEqual(["2f"])
+            const stairs = stairsOf(currentLayer(container))
+            expect(stairs.classList.contains("border-4"), "thick frame").toBe(true)
+            expect(stairs.classList.contains("border-ds-prompt"), "prompt frame").toBe(true)
+            expect(pressedRooms(container), "no room selected").toEqual([])
+
+            await click(pcControl(container, "廊下へ戻る"))
+            expect(stairsOf(currentLayer(container)), "same stairs element").toBe(stairs)
+            expect(selectedStairs(container)).toEqual([])
+            expect(stairs.classList.contains("border-ds-prompt")).toBe(false)
+        })
+
+        it("leaves the stairs when the floor is switched from them", async () => {
+            await mount()
+            await click(pcControl(container, "階段"))
+            expect(selectedStairs(container)).toEqual([ENTRANCE_FLOOR])
+
+            const up = findFloor("2f")
+            await click(pcControl(container, `上の階へ — ${up.label} ${up.name}`))
+            expect(layerFloor(currentLayer(container))).toBe("2f")
+            expect(selectedStairs(container), "the new floor starts from its corridor").toEqual([])
+        })
+
+        it("follows the stairs passed by the parent in a controlled selection", async () => {
+            await mount({ selection: { floor: "3f", focus: { kind: "stairs" } }, onSelectionChange: vi.fn() })
+            expect(selectedStairs(container)).toEqual(["3f"])
+            await mount({ selection: { floor: "3f", focus: { kind: "floor" } }, onSelectionChange: vi.fn() })
+            expect(selectedStairs(container)).toEqual([])
         })
 
         it("switches the floor from the stairs (上の階・下の階)", async () => {
@@ -665,6 +710,26 @@ describe("InfoCenter (interactive)", () => {
             expect(classes.filter((c) => /gradient|shadow|rounded|opacity|blur|transition|\[/.test(c))).toEqual([])
             expect(container.innerHTML).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/)
         })
+    })
+})
+
+describe("InfoCenter entrance floor", () => {
+    // PR #383 レビュー 16: 最初の階は lib/building/floors.ts の ENTRANCE_FLOOR から決まる
+    it("starts from ENTRANCE_FLOOR with no room selected", () => {
+        expect(INITIAL_SELECTION).toEqual({ floor: ENTRANCE_FLOOR, focus: { kind: "floor" } })
+    })
+
+    it("leaves no hard-coded \"1f\" in the components (outside their tests)", () => {
+        const componentsDir = path.resolve(__dirname, "../..")
+        const files = fs
+            .readdirSync(componentsDir, { recursive: true, encoding: "utf-8" })
+            .filter((file) => /\.(ts|tsx)$/.test(file))
+            .filter((file) => !file.split(path.sep).includes("__tests__"))
+        expect(files.length, "component sources").toBeGreaterThan(0)
+        const offenders = files.filter((file) =>
+            /["'`]1f["'`]/.test(fs.readFileSync(path.join(componentsDir, file), "utf-8"))
+        )
+        expect(offenders).toEqual([])
     })
 })
 

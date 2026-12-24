@@ -2,6 +2,7 @@ import type { Config } from "tailwindcss"
 import plugin from "tailwindcss/plugin"
 
 import { LODGE_ATTRIBUTE, LODGE_OUTSIDE } from "./lib/building/lodge-attribute"
+import { WALK_ATTRIBUTE, WALK_ON } from "./lib/walk/view"
 
 /**
  * The only Tailwind config. `darkMode: ["selector", '[data-theme="dark"]']` lets
@@ -49,6 +50,12 @@ const config: Config = {
                     "map-tree-2": "var(--ds-map-tree-2)",
                     "map-trunk": "var(--ds-map-trunk)",
                     "map-hill": "var(--ds-map-hill)",
+                    "map-rug": "var(--ds-map-rug)",
+                    "map-cream": "var(--ds-map-cream)",
+                    "map-sofa": "var(--ds-map-sofa)",
+                    "map-cushion": "var(--ds-map-cushion)",
+                    "map-fire": "var(--ds-map-fire)",
+                    "map-skin": "var(--ds-map-skin)",
                 },
             },
             // Design system namespace (docs/design-system.md §3). Values live in
@@ -87,8 +94,10 @@ const config: Config = {
                 "ds-lodge": "min(1000px, calc((100svh - 8rem) * 1000 / 780))",
                 "ds-lodge-narrow": "min(358px, calc((100svh - 8rem) * 358 / 400))",
             },
-            // The first screen of Home lies over everything, the sticky header (z-50) included.
+            // The first screen of Home lies over everything, the sticky header (z-50) included; the walk of
+            // Home lies between the two.
             zIndex: {
+                "ds-walk": "55",
                 "ds-lodge": "60",
             },
             gridTemplateColumns: {
@@ -116,8 +125,12 @@ const config: Config = {
         },
     },
     plugins: [
-        // lodge-outside: shows the first screen of Home only while <html> carries data-lodge="outside".
-        plugin(({ addVariant }) => addVariant("lodge-outside", `html[${LODGE_ATTRIBUTE}="${LODGE_OUTSIDE}"] &`)),
+        // The layers of Home show only while <html> carries their attribute:
+        // lodge-outside: the first screen (data-lodge="outside"), walk-on: the walk (data-walk="on").
+        plugin(({ addVariant }) => {
+            addVariant("lodge-outside", `html[${LODGE_ATTRIBUTE}="${LODGE_OUTSIDE}"] &`)
+            addVariant("walk-on", `html[${WALK_ATTRIBUTE}="${WALK_ON}"] &`)
+        }),
     ],
 }
 export default config

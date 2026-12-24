@@ -1,4 +1,6 @@
 import matter from "gray-matter"
+import type { z } from "zod"
+import { portfolioFrontmatterSchema } from "./validations/portfolio"
 import { findGroup, toVirtualPath } from "./building/floors"
 // @ts-expect-error raw-loader returns string
 import portfolioSiteMd from "../docs/portfolio/portfolio-site.md"
@@ -33,28 +35,48 @@ export interface Project extends ProjectMeta {
     body: string
 }
 
-// すべての Portfolio Markdown
-const portfolioMarkdowns: string[] = [
-    portfolioSiteMd,
-    noboruNoteMd,
-    climbinsightMd,
-    ironLegionMd,
-    onclimbIndustriesMd,
+// すべての Portfolio Markdown（エラーに出すファイル名と対にする）
+const portfolioMarkdowns: { file: string; raw: string }[] = [
+    { file: "portfolio-site.md", raw: portfolioSiteMd },
+    { file: "noboru-note.md", raw: noboruNoteMd },
+    { file: "climbinsight.md", raw: climbinsightMd },
+    { file: "iron-legion.md", raw: ironLegionMd },
+    { file: "onclimb-industries.md", raw: onclimbIndustriesMd },
     // 新しいプロジェクトを追加する場合は、ここにインポートを追加
 ]
-function parsePortfolioMarkdown(rawContent: string): Project {
+
+/** frontmatter がスキーマに合わないとき。cause に ZodError を持つ */
+export class PortfolioFrontmatterError extends Error {
+    readonly file: string
+    constructor(file: string, cause: z.ZodError) {
+        super(`${file}: invalid frontmatter: ${cause.issues.map(describeIssue).join("; ")}`, { cause })
+        this.name = "PortfolioFrontmatterError"
+        this.file = file
+    }
+}
+
+function describeIssue(issue: z.ZodError["issues"][number]): string {
+    const where = issue.code === "unrecognized_keys"
+        ? issue.keys.map((key) => [...issue.path, key].join(".")).join(", ")
+        : issue.path.join(".")
+    return `${where || "(root)"} ${issue.message}`
+}
+
+export function parsePortfolioMarkdown(file: string, rawContent: string): Project {
     const { data, content } = matter(rawContent)
-    const meta = data as ProjectMeta
+    const parsed = portfolioFrontmatterSchema.safeParse(data)
+    if (!parsed.success) throw new PortfolioFrontmatterError(file, parsed.error)
+    const meta = parsed.data
     return {
         id: meta.id,
         updatedAt: meta.updatedAt,
         title: meta.title,
         description: meta.description,
         longDescription: meta.longDescription,
-        technologies: meta.technologies || [],
+        technologies: meta.technologies,
         role: meta.role,
         period: meta.period,
-        highlights: meta.highlights || [],
+        highlights: meta.highlights,
         links: meta.links,
         image: meta.image,
         body: content,
@@ -63,7 +85,7 @@ function parsePortfolioMarkdown(rawContent: string): Project {
 
 // すべてのプロジェクトを取得
 export function getProjects(): Project[] {
-    return portfolioMarkdowns.map(parsePortfolioMarkdown)
+    return portfolioMarkdowns.map(({ file, raw }) => parsePortfolioMarkdown(file, raw))
 }
 // 一覧・詳細の静的生成・sitemap・前後の扉が使う並び。updatedAt の新しい順（同じ日時は id の順）
 export function listProjects(projects: Project[]): Project[] {
@@ -75,6 +97,16 @@ export function listProjects(projects: Project[]): Project[] {
 
 export function projectHref(project: Pick<Project, "id">): string {
     return `${findGroup("portfolios").url}/${project.id}`
+}
+
+/** URL of the Open Graph image of a project (the opengraph-image route next to its detail page) */
+export function projectOgImagePath(project: Pick<Project, "id">): string {
+    return `${projectHref(project)}/opengraph-image`
+}
+
+/** Ids of the detail pages (and their OG images) generated at build time */
+export function projectStaticParams(): Array<{ id: string }> {
+    return listProjects(getProjects()).map((project) => ({ id: project.id }))
 }
 
 export function projectVirtualPath(project: Pick<Project, "id">): string {

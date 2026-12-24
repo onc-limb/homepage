@@ -2,10 +2,13 @@
 import fs from "node:fs"
 import path from "node:path"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import ErrorBoundary from "./error"
 import GlobalError from "./global-error"
+
+// next/font only runs inside the Next compiler; stand in for the shared font variables.
+vi.mock("./fonts", () => ({ DS_FONT_VARIABLES: "font-a font-b" }))
 
 /**
  * Error screen contract tests (404, segment error, global error) that the

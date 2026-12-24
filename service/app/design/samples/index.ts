@@ -18,6 +18,7 @@ import { spacingSample } from "./spacing"
 import { textLinkSample } from "./text-link"
 import { typeSample } from "./type"
 import type { DesignSample } from "./types"
+import { walkSceneSample } from "./walk-scene"
 
 /**
  * Samples shown on /design, in display order. To add a sample, create a file
@@ -43,4 +44,5 @@ export const DESIGN_SAMPLES: readonly DesignSample[] = [
     peekBandSample,
     guidePcSample,
     lodgeExteriorSample,
+    walkSceneSample,
 ]

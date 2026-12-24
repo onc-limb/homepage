@@ -1,12 +1,15 @@
 import fs from "node:fs"
 import path from "node:path"
 import { describe, it, expect } from "vitest"
+import { ZodError } from "zod"
 
 import { findGroup, toVirtualPath } from "@/lib/building/floors"
 import * as portfolio from "@/lib/portfolio"
 import {
     getProjects,
     listProjects,
+    parsePortfolioMarkdown,
+    PortfolioFrontmatterError,
     projectDate,
     projectHref,
     projectVirtualPath,
@@ -77,6 +80,97 @@ describe("getProjects()", () => {
         for (const project of getProjects()) {
             expect(project, project.id).not.toHaveProperty("detail")
         }
+    })
+})
+
+const VALID_FRONTMATTER = [
+    "id: sample",
+    'updatedAt: "2026-01-01T00:00:00+09:00"',
+    "title: サンプル",
+    "description: 説明",
+    "longDescription: 長い説明",
+    "technologies:",
+    "    - TypeScript",
+    "role: 設計・開発",
+    "period: 2026年〜",
+    "highlights:",
+    "    - ひとつ目",
+    "category: personal",
+    "links:",
+    "    github: https://example.com/repo",
+]
+
+function md(frontmatter: string[], body = "## 概要\n\n本文。\n"): string {
+    return `---\n${frontmatter.join("\n")}\n---\n${body}`
+}
+
+/** Throws what parsePortfolioMarkdown throws, so the test can look at the error itself. */
+function parseError(file: string, raw: string): unknown {
+    try {
+        parsePortfolioMarkdown(file, raw)
+    } catch (error) {
+        return error
+    }
+    throw new Error("parsePortfolioMarkdown did not throw")
+}
+
+describe("parsePortfolioMarkdown()", () => {
+    it("turns a valid md into the project with its body", () => {
+        const project = parsePortfolioMarkdown("sample.md", md(VALID_FRONTMATTER))
+        expect(project).toEqual({
+            id: "sample",
+            updatedAt: "2026-01-01T00:00:00+09:00",
+            title: "サンプル",
+            description: "説明",
+            longDescription: "長い説明",
+            technologies: ["TypeScript"],
+            role: "設計・開発",
+            period: "2026年〜",
+            highlights: ["ひとつ目"],
+            links: { github: "https://example.com/repo" },
+            image: undefined,
+            body: "## 概要\n\n本文。\n",
+        })
+        // category is allowed in the md but is not part of the project
+        expect(project).not.toHaveProperty("category")
+    })
+
+    it.each([
+        ["an unknown top-level key", [...VALID_FRONTMATTER, "tags:", "    - a"]],
+        ["an unknown key inside links", [...VALID_FRONTMATTER, "    twitter: https://example.com"]],
+        ["a wrong type", VALID_FRONTMATTER.map((line) => (line === "title: サンプル" ? "title: 1" : line))],
+        ["a string instead of a list", [...VALID_FRONTMATTER.filter((l) => !/^technologies:|^    - TypeScript/.test(l)), "technologies: TypeScript"]],
+        ["a missing technologies", VALID_FRONTMATTER.filter((l) => !/^technologies:|^    - TypeScript/.test(l))],
+        ["a missing highlights", VALID_FRONTMATTER.filter((l) => !/^highlights:|^    - ひとつ目/.test(l))],
+        ["a missing id", VALID_FRONTMATTER.filter((l) => !l.startsWith("id:"))],
+    ])("throws PortfolioFrontmatterError for %s", (_label, frontmatter) => {
+        expect(() => parsePortfolioMarkdown("broken.md", md(frontmatter))).toThrow(PortfolioFrontmatterError)
+    })
+
+    it("names the md and keeps the zod error as the cause", () => {
+        const error = parseError("broken.md", md([...VALID_FRONTMATTER, "tags:", "    - a"]))
+        expect(error).toBeInstanceOf(PortfolioFrontmatterError)
+        expect(error).toBeInstanceOf(Error)
+        const frontmatterError = error as PortfolioFrontmatterError
+        expect(frontmatterError.name).toBe("PortfolioFrontmatterError")
+        expect(frontmatterError.file).toBe("broken.md")
+        expect(frontmatterError.message).toContain("broken.md")
+        expect(frontmatterError.cause).toBeInstanceOf(ZodError)
+        const issues = (frontmatterError.cause as ZodError).issues
+        expect(issues).toHaveLength(1)
+        expect(issues[0]).toMatchObject({ code: "unrecognized_keys", keys: ["tags"], path: [] })
+    })
+
+    it("does not check key: value lines in the body", () => {
+        const project = parsePortfolioMarkdown("sample.md", md(VALID_FRONTMATTER, "tags: a\n\ngithub: b\n"))
+        expect(project.body).toBe("tags: a\n\ngithub: b\n")
+    })
+})
+
+describe("getProjects() with the real md", () => {
+    it("parses all 5 md without a frontmatter error", () => {
+        expect(() => getProjects()).not.toThrow()
+        expect(getProjects()).toHaveLength(5)
     })
 })
 

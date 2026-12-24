@@ -48,6 +48,7 @@ const DESCRIPTION =
     "ソフトウェアアーキテクトの視点で、設計から実装・運用まで担うフルスタックエンジニア onclimb のポートフォリオ。"
 const TITLE = "onclimb 山荘"
 const CONTACT_NOTE = "お仕事のご相談、技術的なご相談・壁打ちを受け付けています"
+const WALK_DOOR = "山荘を歩く"
 const GUIDE = '[role="group"][aria-label="階"]'
 
 function entry(floor: FloorId, group: GroupSlug | null, room: string | null, index: number): Entry {
@@ -65,8 +66,9 @@ function entry(floor: FloorId, group: GroupSlug | null, room: string | null, ind
 
 const ENTRIES: Entry[] = [
     entry("b1", "studies", categoryOrder[1], 0),
-    entry("1f", "profile", "profile", 0),
-    entry("1f", "profile", "profile", 1),
+    // The walk puts the profile papers on its desk and shelves by the file names that getEntries makes
+    { ...entry("1f", "profile", "profile", 0), path: "~/1f/profile/README.md" },
+    { ...entry("1f", "profile", "profile", 1), path: "~/1f/profile/interests/1.md" },
     entry("1f", "contact", "contact", 0),
     entry("2f", "histories", "histories", 0),
     entry("2f", "skills", categoryOrder[0], 0),
@@ -250,7 +252,7 @@ describe("home order and content", () => {
         const main = withoutGuidePcAndMaps(await renderMain())
         main.querySelectorAll(`script, ${GUIDE}`).forEach((el) => el.remove())
 
-        expect(main.textContent).toBe([TITLE, "Contact", CONTACT_NOTE].join(""))
+        expect(main.textContent).toBe([TITLE, "Contact", WALK_DOOR, CONTACT_NOTE].join(""))
     })
 
     it("shows no `$ command` line outside the guide PC", async () => {
@@ -300,6 +302,52 @@ describe("home first screen (the lodge seen from outside)", () => {
     })
 })
 
+describe("home walk (without JavaScript)", () => {
+    const renderDocument = async () => new DOMParser().parseFromString(renderToStaticMarkup(await TopPage()), "text/html")
+
+    it("has the layer of the walk between the first screen and <main>, hidden unless <html> says that the walk is on", async () => {
+        const doc = await renderDocument()
+        const layers = doc.querySelectorAll<HTMLElement>('[data-part="walk-layer"]')
+        expect(layers).toHaveLength(1)
+        const [layer] = layers
+        expect(precedes(doc.querySelector('[data-part="lodge-entrance"]')!, layer)).toBe(true)
+        expect(precedes(layer, doc.querySelector("main")!)).toBe(true)
+        const displays = Array.from(layer.classList).filter((cls) => /(^|:)(hidden|block|flex|grid)$/.test(cls))
+        expect(displays).toEqual(["hidden", expect.stringMatching(/^walk-on:/)])
+        expect([...layer.classList]).toEqual(expect.arrayContaining(["fixed", "h-dvh", "z-ds-walk", "bg-ds-bg"]))
+    })
+
+    it("holds only the line of the loading and the door to the guidebook in the layer", async () => {
+        const doc = await renderDocument()
+        const layer = doc.querySelector<HTMLElement>('[data-part="walk-layer"]')!
+        const buttons = layer.querySelectorAll("a, button")
+        expect(Array.from(buttons, ({ textContent }) => textContent)).toEqual(["攻略本"])
+        buttons[0].remove()
+        expect(layer.textContent).toBe("山荘の扉を開けています…")
+    })
+
+    it("keeps the place of the door to the walk beside Contact, but does not show a door that cannot open", async () => {
+        const main = await renderMain()
+        const doors = Array.from(main.querySelectorAll("button")).filter(({ textContent }) => textContent === WALK_DOOR)
+        expect(doors).toHaveLength(1)
+        const [door] = doors
+        const [contact, note] = [contactLink(main), elementWithText(main, CONTACT_NOTE)!]
+        expect([contact.parentElement!.contains(door), precedes(contact, door), precedes(door, note)]).toEqual([true, true, true])
+        expect([door.type, door.dataset.primary]).toEqual(["button", undefined])
+        expect(door.closest(".hidden, .invisible")).not.toBeNull()
+    })
+})
+
+describe("home line for a walk that failed (without JavaScript)", () => {
+    it("has its place read out between Contact and the floor guide, with nothing in it", async () => {
+        const main = await renderMain()
+        const places = main.querySelectorAll<HTMLElement>('[role="status"]')
+        expect(places).toHaveLength(1)
+        expect(places[0].childNodes).toHaveLength(0)
+        expect([precedes(contactLink(main), places[0]), precedes(places[0], main.querySelector(GUIDE)!)]).toEqual([true, true])
+    })
+})
+
 describe("home source", () => {
     it("does not import lib/stats", () => {
         const source = fs.readFileSync(path.resolve(__dirname, "page.tsx"), "utf-8")
@@ -336,6 +384,12 @@ describe("home metadata and structured data", () => {
             description: DESCRIPTION,
             url: ORIGIN_ROOT,
         })
+    })
+
+    it("keeps the shared default image for og:image and twitter:image", () => {
+        const { metadata } = pageModule
+        expect(metadata.openGraph).toMatchObject({ images: [expect.objectContaining({ url: "/og-default.png" })] })
+        expect(metadata.twitter).toMatchObject({ images: ["/og-default.png"] })
     })
 
     it("embeds WebSite JSON-LD", async () => {

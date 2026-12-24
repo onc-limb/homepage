@@ -2,6 +2,9 @@ import type { Metadata } from "next"
 
 import { HomeInfoCenter } from "@/components/building/HomeInfoCenter"
 import { LodgeEntrance } from "@/components/building/LodgeEntrance"
+import { WalkDoor } from "@/components/building/WalkDoor"
+import { WalkFailure } from "@/components/building/WalkFailure"
+import { WalkLayer } from "@/components/building/WalkLayer"
 import { CONTACT_DOOR } from "@/components/ds/contact-door"
 import { DoorButton } from "@/components/ds/DoorButton"
 import { Page } from "@/components/ds/Page"
@@ -14,6 +17,8 @@ import { LODGE_HEADING_ID } from "@/lib/building/lodge"
 import { layoutFloor, type FloorLayout } from "@/lib/building/layout"
 import { runSearches } from "@/lib/building/searches"
 import { absoluteUrl, createPageMetadata, LODGE_NAME, SITE_DESCRIPTION, SITE_NAME } from "@/lib/seo"
+import { buildFurniture } from "@/lib/walk/furniture"
+import { buildProps } from "@/lib/walk/props"
 
 export const metadata: Metadata = createPageMetadata({
     title: "Home",
@@ -30,10 +35,16 @@ export default async function TopPage() {
     const guides = Object.fromEntries(
         FLOORS.map((floor) => [floor.id, buildGuideFloorData(layouts[floor.id], papersOn(floor.id))])
     ) as Record<FloorId, GuideFloorData>
+    // md を読むモジュールをブラウザーへ渡さないように、物と家具はここで決めて props で渡す
+    const floors = FLOORS.map(({ id }) => {
+        const props = buildProps(layouts[id], papersOn(id))
+        return { layout: layouts[id], props, furniture: buildFurniture(layouts[id], props) }
+    })
 
     return (
         <>
             <LodgeEntrance />
+            <WalkLayer floors={floors} />
             <main className="flex-1">
                 <JsonLd
                     data={{
@@ -50,10 +61,12 @@ export default async function TopPage() {
                         <DoorButton href={CONTACT_DOOR.href} primary>
                             {CONTACT_DOOR.label}
                         </DoorButton>
+                        <WalkDoor />
                         <span className={MUTED_PROSE}>
                             お仕事のご相談、技術的なご相談・壁打ちを受け付けています
                         </span>
                     </p>
+                    <WalkFailure />
                     <div className="mt-ds-4">
                         <HomeInfoCenter layouts={layouts} guides={guides} searches={runSearches(entries)} />
                     </div>

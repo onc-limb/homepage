@@ -17,9 +17,6 @@ import { MAP_AND_GUIDE_COLUMNS } from "@/components/ds/screen-styles"
 
 import { FloorView } from "../FloorView"
 
-const router = vi.hoisted(() => ({ push: vi.fn() }))
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: router.push, replace: vi.fn(), prefetch: vi.fn() }) }))
-
 vi.mock("next/link", () => ({
     default: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props} />,
 }))
@@ -33,7 +30,9 @@ vi.mock("next/link", () => ({
  * differences (order.md やること 4, Issue #345):
  *   - it starts with the floor introduction and has no 「（階の番号） のページへ」
  *   - 上の階・下の階 of the stairs are links to those floor pages
- *   - a result path on another floor goes to that floor page (router.push); on this floor it selects the room
+ *   - a result path on another floor is a link (a, href) to that floor page with no room in the URL; on this floor
+ *     it is a button that selects the room (PR #383 レビュー 11)
+ *   - choosing 「階段」 in the PC's room list selects the stairs on the map too (PR #383 レビュー 12)
  *
  * Reference: order.md やること 4・受け入れ条件, Issue #345 やること・受け入れ条件（幅 390px でも部屋を選べる）
  */
@@ -71,7 +70,7 @@ const onFloor = (id: FloorId) => ENTRIES.filter((entry) => entry.floor === id)
 const LAYOUT = layoutFloor(findFloor(FLOOR), onFloor(FLOOR))
 const GUIDE = buildGuideFloorData(LAYOUT, onFloor(FLOOR))
 const SEARCHES = runSearches(ENTRIES)
-const AI = SEARCHES.find((result) => result.command === "grep -rl ai ~")!
+const AI = SEARCHES.find((result) => result.command === "grep -rliE 'ai|llm|ml|mlops|openai' ~")!
 const TREE = SEARCHES.find((result) => result.command === "tree -d -L 2 ~")!
 
 const floor = findFloor(FLOOR)
@@ -94,6 +93,12 @@ const pressedRooms = (root: Element) =>
         .map((b) => b.getAttribute("aria-label"))
 const litRooms = (root: Element) =>
     Array.from(mapOf(root).querySelectorAll('[data-part="room"][data-lit="true"]')).map((el) => el.getAttribute("aria-label"))
+
+function stairsOf(root: Element): HTMLElement {
+    const found = Array.from(mapOf(root).querySelectorAll<HTMLElement>('[data-part="stairs"]'))
+    expect(found, "the stairs of the map").toHaveLength(1)
+    return found[0]
+}
 
 function pc(root: Element): HTMLElement {
     const pcs = guidePcs(root)
@@ -138,10 +143,13 @@ describe("FloorView (interactive)", () => {
         await act(async () => el.click())
     }
 
+    // jsdom does not navigate; the link's href is what moves to the floor page
+    const preventNavigation = (e: Event) => e.preventDefault()
+
     beforeEach(() => {
         vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-        router.push.mockReset()
         container = document.createElement("div")
+        container.addEventListener("click", preventNavigation)
         document.body.append(container)
         root = createRoot(container)
     })
@@ -219,6 +227,34 @@ describe("FloorView (interactive)", () => {
         expect(downLink.getAttribute("href")).toBe(down.url)
     })
 
+    it("selects the stairs on the same map when 「階段」 is chosen in the PC, and clears it with 「廊下へ戻る」", async () => {
+        await mount()
+        expect(stairsOf(container).getAttribute("data-selected"), "not selected first").toBeNull()
+
+        await click(pcControl(container, "階段"))
+        const stairs = stairsOf(container)
+        expect(stairs.getAttribute("data-selected")).toBe("true")
+        expect(stairs.classList.contains("border-4"), "thick frame").toBe(true)
+        expect(stairs.classList.contains("border-ds-prompt"), "prompt frame").toBe(true)
+        expect(pressedRooms(container), "no room selected").toEqual([])
+
+        await click(pcControl(container, "廊下へ戻る"))
+        expect(stairsOf(container), "same stairs element").toBe(stairs)
+        expect(stairs.getAttribute("data-selected")).toBeNull()
+        expect(stairs.classList.contains("border-ds-prompt")).toBe(false)
+        expect(pcText(container)).toContain(floorText)
+    })
+
+    it("moves the selection from the stairs to a room chosen on the map", async () => {
+        await mount()
+        await click(pcControl(container, "階段"))
+        const button = roomButtons(container).find((b) => b.getAttribute("aria-label") === accessibleName("経歴"))!
+        await click(button)
+
+        expect(pressedRooms(container)).toEqual([accessibleName("経歴")])
+        expect(stairsOf(container).getAttribute("data-selected")).toBeNull()
+    })
+
     it("lights the rooms of this floor with hits and tells the count of the whole result", async () => {
         await mount()
         await click(searchButton(container, "AI に関わるもの"))
@@ -233,35 +269,56 @@ describe("FloorView (interactive)", () => {
         await mount()
         await click(searchButton(container, "AI に関わるもの"))
         const hit = AI.hits.find((h) => h.floor === FLOOR && h.room === "histories")!
-        await click(pcControl(container, hit.path))
+        const control = pcControl(container, hit.path)
+        expect(control.tagName, "a button on this floor").toBe("BUTTON")
+        expect(control.getAttribute("href")).toBeNull()
+        await click(control)
 
         expect(pressedRooms(container)).toEqual([accessibleName("経歴")])
         expect(pcText(container)).toContain("「経歴」です。")
-        expect(router.push).not.toHaveBeenCalled()
     })
 
-    it("goes to the floor page of a result path on another floor", async () => {
+    it("links a result path on another floor to that floor page, without a room in the URL", async () => {
         await mount()
         await click(searchButton(container, "AI に関わるもの"))
-        const hit = AI.hits.find((h) => h.floor !== FLOOR)!
-        await click(pcControl(container, hit.path))
+        const hit = AI.hits.find((h) => h.floor !== FLOOR && h.room !== null)!
+        expect(hit, "a hit in a room on another floor").toBeDefined()
+        const link = pcControl(container, hit.path)
 
-        expect(router.push).toHaveBeenCalledTimes(1)
-        expect(router.push).toHaveBeenCalledWith(findFloor(hit.floor).url)
+        expect(link.tagName).toBe("A")
+        expect(link.getAttribute("href")).toBe(findFloor(hit.floor).url)
+        expect(link.getAttribute("href"), "no room in the URL").not.toMatch(/[?#]/)
+        expect(link.querySelector("button"), "not a button inside a link").toBeNull()
     })
 
-    it("goes to another floor page from a tree line, and stays on this floor for its own line", async () => {
+    it("selects nothing on this floor when a link to another floor is pressed", async () => {
+        await mount()
+        await click(searchButton(container, "AI に関わるもの"))
+        const before = pcText(container)
+        const hit = AI.hits.find((h) => h.floor !== FLOOR && h.room !== null)!
+        await click(pcControl(container, hit.path))
+
+        expect(pressedRooms(container)).toEqual([])
+        expect(pcText(container), "the guide stays on the result").toBe(before)
+    })
+
+    it("links the tree lines of other floors to their floor pages, and keeps its own line a button", async () => {
         await mount()
         await click(searchButton(container, "建物の構成を見る"))
         expect(litRooms(container)).toEqual([])
 
-        await click(pcControl(container, TREE.hits.find((h) => h.floor === FLOOR)!.path))
-        expect(router.push).not.toHaveBeenCalled()
-        expect(pcText(container)).toContain(floorText)
+        for (const line of TREE.hits) {
+            const control = pcControl(container, line.path)
+            if (line.floor === FLOOR) {
+                expect(control.tagName, line.path).toBe("BUTTON")
+            } else {
+                expect(control.tagName, line.path).toBe("A")
+                expect(control.getAttribute("href"), line.path).toBe(findFloor(line.floor).url)
+            }
+        }
 
-        const other = TREE.hits.find((h) => h.floor === "3f")!
-        await click(pcControl(container, other.path))
-        expect(router.push).toHaveBeenCalledWith(findFloor("3f").url)
+        await click(pcControl(container, TREE.hits.find((h) => h.floor === FLOOR)!.path))
+        expect(pcText(container)).toContain(floorText)
     })
 })
 
@@ -276,6 +333,11 @@ describe("FloorView source", () => {
         for (const specifier of specifiers) {
             expect(specifier).not.toMatch(/(^|\/)(skills|profile|portfolio|entries)$|\.md$/)
         }
+    })
+
+    it("goes to another floor by a link, not by the router", () => {
+        expect(SOURCE).not.toContain("next/navigation")
+        expect(SOURCE).not.toMatch(/useRouter|router\.push/)
     })
 
     it("keeps the screen width out of JavaScript", () => {

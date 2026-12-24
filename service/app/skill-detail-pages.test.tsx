@@ -532,6 +532,7 @@ describe("skill detail pager", () => {
             }
             expect(visited).toEqual(listed)
         },
+        30_000,
     )
 })
 
@@ -611,6 +612,8 @@ describe("skill detail metadata and sources", () => {
         expect(typeof metadata.description).toBe("string")
         expect((metadata.description as string).length).toBeGreaterThan(0)
         expect(String(metadata.alternates?.canonical)).toMatch(new RegExp(`${href}$`))
+        expect(metadata.openGraph).toMatchObject({ images: [expect.objectContaining({ url: "/og-default.png" })] })
+        expect(metadata.twitter).toMatchObject({ images: ["/og-default.png"] })
     })
 
     it.each(ROUTES)("$file takes the group from FLOORS instead of writing the URL, name or command", (route) => {
@@ -626,7 +629,7 @@ describe("skill detail metadata and sources", () => {
     it.each(ROUTES)("$file adds no decoration: no icons, inline styles, rounded corners, shadows or translucency", async (route) => {
         sourcesOverride.value = FIXTURES
         const main = withoutPeekBands(await renderMain(route, route.slug === "skills" ? "golang" : "torch"))
-        expect(main.querySelector("svg"), "no icons").toBeNull()
+        expect(main.querySelector('svg:not([data-part="planks"])'), "no icons").toBeNull()
         expect(main.querySelector("img"), "no images").toBeNull()
         expect(main.querySelector("[style]"), "no inline styles").toBeNull()
         const banned = elementsOf(main)

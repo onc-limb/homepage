@@ -38,6 +38,24 @@ describe("SEO metadata", () => {
         })
     })
 
+    it("exports the 1200x630 size of the Open Graph images", () => {
+        expect(seo.OG_IMAGE_SIZE).toEqual({ width: 1200, height: 630 })
+    })
+
+    it("points both the Open Graph and the Twitter image at a given image instead of the default one", () => {
+        const image = { url: "/somewhere/opengraph-image", width: 1200, height: 630, alt: "Somewhere" }
+        const metadata = seo.createPageMetadata({
+            title: "Somewhere",
+            description: "Somewhere description",
+            path: "/somewhere",
+            image,
+        })
+
+        expect(metadata.openGraph).toMatchObject({ images: [image] })
+        expect(metadata.twitter).toMatchObject({ card: "summary_large_image", images: [image.url] })
+        expect(JSON.stringify(metadata)).not.toContain("/og-default.png")
+    })
+
     it("creates absolute URLs and ordered breadcrumb JSON-LD", () => {
         expect(seo.SITE_URL.toString()).toBe("https://onc-limb.com/")
         expect(seo.absoluteUrl("/blog/example")).toBe("https://onc-limb.com/blog/example")

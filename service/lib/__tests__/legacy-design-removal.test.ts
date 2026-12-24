@@ -274,10 +274,12 @@ describe("#314 animation parts", () => {
 })
 
 describe("#315 fonts", () => {
+    // The font loaders live in app/fonts.ts, shared by app/layout.tsx and app/global-error.tsx.
+    const fontsTs = readService("app/fonts.ts")
     const layoutTsx = readService("app/layout.tsx")
 
     it("imports only the design system fonts from next/font/google", () => {
-        const imports = [...layoutTsx.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']next\/font\/google["']/g)]
+        const imports = [...fontsTs.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']next\/font\/google["']/g)]
         expect(imports).toHaveLength(1)
         const names = imports[0][1]
             .split(",")
@@ -287,14 +289,14 @@ describe("#315 fonts", () => {
     })
 
     it("calls only the design system font loaders", () => {
-        const called = [...layoutTsx.matchAll(/\b([A-Z][A-Za-z0-9_]*)\(\s*\{/g)]
+        const called = [...fontsTs.matchAll(/\b([A-Z][A-Za-z0-9_]*)\(\s*\{/g)]
             .map((m) => m[1])
             .filter((name) => [...REMOVED_FONT_LOADERS, ...DS_FONT_LOADERS].includes(name))
         expect(called.sort()).toEqual([...DS_FONT_LOADERS].sort())
     })
 
     it("loads no font through another path", () => {
-        for (const source of [layoutTsx, globalsCss]) {
+        for (const source of [fontsTs, layoutTsx, globalsCss]) {
             expect(source).not.toContain("next/font/local")
             expect(source).not.toContain("fonts.googleapis.com")
             expect(source).not.toMatch(/@font-face\b/)
@@ -304,6 +306,7 @@ describe("#315 fonts", () => {
     it.each(REMOVED_FONT_VARS)("no longer mentions the removed font variable %s", (name) => {
         const pattern = new RegExp(`${escapeRe(name)}(?![\\w-])`)
         expect(globalsCss).not.toMatch(pattern)
+        expect(fontsTs).not.toMatch(pattern)
         expect(layoutTsx).not.toMatch(pattern)
     })
 })

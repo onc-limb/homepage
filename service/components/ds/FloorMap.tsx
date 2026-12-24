@@ -21,6 +21,8 @@ type FloorMapProps = {
     layout: FloorLayout
     /** One room, several rooms, or none. */
     selected?: string | readonly string[] | null
+    /** The stairs are selected: they get the frame of a selected room. They are not a room, so they are not in `selected`. */
+    stairsSelected?: boolean
     lit?: readonly string[]
     onSelect?: (roomId: string) => void
     interactive?: boolean
@@ -47,14 +49,15 @@ const STAIR_RISER = 4
 const DOOR_LAYER = 400
 const ROOM_DEPTH_INTERVAL = 10
 const MAP_ASPECT_RATIO = 1.73
-// 32 joints at ds-space-4 (24px) cover even a full-width surface in a normal map.
-const MAP_BOARD_COUNT = 32
 
 const MATERIAL_STYLES: Record<FloorMaterial, { floor: string; wall: string }> = {
     wood: { floor: "bg-ds-map-wood", wall: "bg-ds-map-wood-wall" },
     stone: { floor: "bg-ds-map-stone", wall: "bg-ds-map-stone-wall" },
     deck: { floor: "bg-ds-map-deck", wall: "bg-ds-map-deck-joint" },
 }
+
+// The frame of a selected room, and of the selected stairs.
+const SELECTED_FRAME = "border-4 border-ds-prompt"
 
 const CORRIDOR_FILL = "bg-ds-map-corridor"
 
@@ -108,6 +111,7 @@ function wallSteps(rect: Rect, offsets: readonly number[], color: string) {
 export function FloorMap({
     layout,
     selected,
+    stairsSelected = false,
     lit = [],
     onSelect,
     interactive = true,
@@ -210,7 +214,7 @@ export function FloorMap({
                             className={`absolute flex overflow-hidden border-2 border-ds-map-wood-wall ${MATERIAL_STYLES.deck.floor}`}
                             style={rectStyle(rect, building)}
                         >
-                            <Planks material="deck" count={MAP_BOARD_COUNT} />
+                            <Planks material="deck" />
                         </span>
                     ))}
                 <span
@@ -227,7 +231,8 @@ export function FloorMap({
                     {wallSteps(stairs, offsets, colors.wall)}
                     <span
                         data-part="stairs"
-                        className={`${CLIPPED_SURFACE} ${MAP_EDGE} ${colors.floor}`}
+                        data-selected={stairsSelected ? "true" : undefined}
+                        className={`${CLIPPED_SURFACE} ${stairsSelected ? SELECTED_FRAME : MAP_EDGE} ${colors.floor}`}
                     >
                         {Array.from({ length: treads }, (_, i) => (
                             <span
@@ -246,7 +251,7 @@ export function FloorMap({
                 </span>
                 {rooms.map(({ id, name, rect, isSelected, isLit }) => {
                     const frameClass = isSelected
-                        ? "border-4 border-ds-prompt"
+                        ? SELECTED_FRAME
                         : isLit
                           ? "border-2 border-ds-accent"
                           : MAP_EDGE
@@ -257,7 +262,7 @@ export function FloorMap({
                         className: `${CLIPPED_SURFACE} ${frameClass} ${isLit ? "bg-ds-map-lit" : colors.floor}`,
                         style: { transition: ROOM_TRANSITION },
                     }
-                    const planks = <Planks material={material} count={MAP_BOARD_COUNT} />
+                    const planks = <Planks material={material} />
                     const selectRoom = () => onSelect?.(id)
                     const zIndex = 1 + Math.round((rect.x + rect.y) / ROOM_DEPTH_INTERVAL)
 

@@ -98,6 +98,7 @@ const DATA = Object.fromEntries(
 const ALL_PAPERS = FLOORS.flatMap((floor) => PAPERS[floor.id])
 const SEARCH_RESULTS = runSearches(ALL_PAPERS)
 const search = (command: string): SearchResult => SEARCH_RESULTS.find((result) => result.command === command)!
+const AI = "grep -rliE 'ai|llm|ml|mlops|openai' ~"
 
 const FLOOR: GuideFocus = { kind: "floor" }
 const STAIRS: GuideFocus = { kind: "stairs" }
@@ -165,15 +166,15 @@ describe("composeGuide() text", () => {
     })
 
     it("tells the number of hits after a search while no room is selected", () => {
-        const ai = search("grep -rl ai ~")
-        expect(ai.paths.length).toBe(2)
+        const ai = search(AI)
+        expect(ai.paths.length).toBe(3)
         expect(guide("2f", FLOOR, { activeSearch: ai }).text).toBe(
-            "2 件見つかりました。光っている部屋を押すと、中身をお見せします。ほかの階にもあるときは、階の横に件数が出ています。"
+            "3 件見つかりました。光っている部屋を押すと、中身をお見せします。ほかの階にもあるときは、階の横に件数が出ています。"
         )
     })
 
     it("tells the hits on this floor and points to the paths on a floor page, which has no floor guide", () => {
-        const ai = search("grep -rl ai ~")
+        const ai = search(AI)
         const floorsWithHits = new Set(ai.hits.map((hit) => hit.floor))
         const hitFloor = ai.hits[0].floor
         const here = ai.hits.filter((hit) => hit.floor === hitFloor).length
@@ -189,7 +190,7 @@ describe("composeGuide() text", () => {
     })
 
     it("shows the room, not the count, when a room is selected during a search", () => {
-        const ai = search("grep -rl ai ~")
+        const ai = search(AI)
         expect(guide("2f", room("histories"), { activeSearch: ai }).text).toBe(guide("2f", room("histories")).text)
         expect(guide("2f", room("histories"), { activeSearch: ai }).text).not.toMatch(/件見つかりました/)
     })
@@ -309,7 +310,7 @@ describe("composeGuide() 「外から見る」", () => {
     })
 
     it("shows neither the floor page nor 「外から見る」 while a counted search is shown", () => {
-        const ai = search("grep -rl ai ~")
+        const ai = search(AI)
         expect(ai.counted).toBe(true)
         expect(leaving("2f", FLOOR, { activeSearch: ai }).destinations).toEqual([])
         // Without onLeave too: the count sentence has no destination (Maze.dc.html 651-652).
