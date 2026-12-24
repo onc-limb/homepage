@@ -5,6 +5,7 @@ import { DoorButton } from "@/components/ds/DoorButton"
 import { FOCUS_RING } from "@/components/ds/focus-styles"
 import { PROSE_TEXT } from "@/components/ds/prose-styles"
 import { BOXED_SURFACE } from "@/components/ds/surface-styles"
+import { findGroup } from "@/lib/building/floors"
 import { initialContactFormState } from "@/lib/contact-form-state"
 import {
     CONTACT_CATEGORIES,
@@ -29,41 +30,39 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 export function ContactForm() {
+    // 第3引数の permalink は、事前に描いたページと POST の返答で送信結果を対応づけるために要る。
+    // 無いと JavaScript なしの最初の送信の結果が捨てられる。
     const [state, formAction, isPending] = useActionState(
         submitContactAction,
-        initialContactFormState
+        initialContactFormState,
+        findGroup("contact").url
     )
+    const values = state.status === "error" ? state.values : undefined
     const startedAtRef = useRef<HTMLInputElement>(null)
     const uid = useId()
 
-    // 種別は制御コンポーネントにする。React 19 の form action は送信後にフォームを
-    // リセットするが、input / textarea と違って select は defaultValue が復元されず、
-    // エラーで戻ってきたときに選択が先頭へ巻き戻ってしまうため。
-    const [category, setCategory] = useState<string>(CONTACT_CATEGORIES[0].value)
     // 本文と文字数表示を同じ値から描画し、エラー時は返却された本文を復元する。
-    const [message, setMessage] = useState("")
+    // 初期値も state から作り、JavaScript なしの返答にも本文が残るようにする。
+    const [message, setMessage] = useState(values?.message ?? "")
 
-    // 送信結果が返ってきたら、サーバーが実際に受け取った種別に合わせ直す。
+    // 送信結果が返ってきたら、サーバーが実際に受け取った本文に合わせ直す。
     // レンダー中に前回値と比較して調整する React 公式のパターン（effect にすると
     // 余計な再レンダーを挟むうえ react-hooks/set-state-in-effect にも触れる）。
     const [lastState, setLastState] = useState(state)
     if (state !== lastState) {
         setLastState(state)
-        setMessage(state.status === "error" ? state.values.message : "")
-        if (state.status === "error" && state.values.category) {
-            setCategory(state.values.category)
-        }
+        setMessage(values?.message ?? "")
     }
 
     // マウント時刻はサーバーとクライアントで必ず食い違うため、SSR では空のままにして
     // hydration 後に入れる（初期値を Date.now() にすると hydration mismatch になる）。
+    // input に defaultValue を渡すと、描き直しのたびに入れた値が消えるので渡さない。
     useEffect(() => {
         if (startedAtRef.current) {
             startedAtRef.current.value = String(Date.now())
         }
     }, [])
 
-    const values = state.status === "error" ? state.values : undefined
     const fieldErrors = state.status === "error" ? state.fieldErrors : undefined
     const errorOf = (field: string) => fieldErrors?.[field]?.[0]
 
@@ -156,12 +155,14 @@ export function ContactForm() {
                 </label>
                 {/* ASSUMPTION: Server Action へ formData で載せるため、Radix の Select ではなく
                     ネイティブ select を使う（JS 無しでも値が送られ、hidden input を挟まずに済む）。 */}
+                {/* 送信後のフォームのリセットで select は最初に描いた選択へ戻るので、
+                    返ってきた種別を key と defaultValue に渡して作り直す。 */}
                 <select
+                    key={values?.category}
                     id={`${uid}-category`}
                     name="category"
                     required
-                    value={category}
-                    onChange={(event) => setCategory(event.target.value)}
+                    defaultValue={values?.category}
                     aria-invalid={Boolean(errorOf("category"))}
                     aria-describedby={
                         errorOf("category") ? `${uid}-category-error` : undefined
@@ -237,7 +238,6 @@ export function ContactForm() {
                 ref={startedAtRef}
                 type="hidden"
                 name={FORM_STARTED_AT_FIELD}
-                defaultValue=""
             />
 
             <div className="flex flex-col gap-ds-3">
