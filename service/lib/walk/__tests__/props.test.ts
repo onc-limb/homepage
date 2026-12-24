@@ -277,8 +277,8 @@ describe("buildProps(): notes and books on 3f", () => {
     it.each([
         [{ portfolios: 5 }, ["作ったもの"]],
         [{ portfolios: 5, notes: 2 }, ["作ったもの", "ノート"]],
-        [{ portfolios: 5, books: 3 }, ["作ったもの", "本棚"]],
-        [{ portfolios: 5, notes: 2, books: 3 }, ["作ったもの", "ノート", "本棚"]],
+        [{ portfolios: 5, books: 3 }, ["作ったもの", "書庫"]],
+        [{ portfolios: 5, notes: 2, books: 3 }, ["作ったもの", "ノート", "書庫"]],
     ])("puts a bookshelf only in the rooms with papers, all within reach: %j", (counts, names) => {
         const { layout, props, world } = setUp("3f", thirdFloor(counts))
         expect(layout.rooms.map((room) => room.name)).toEqual(names)

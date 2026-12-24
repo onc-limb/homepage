@@ -218,6 +218,23 @@ describe("parseNoteSources()", () => {
         )
     })
 
+    // The file has the same name as the id where a file name can, so only the shape of the id is wrong
+    it.each([
+        ["Japanese", "日本語", "日本語"],
+        ["a space", "a b", "a b"],
+        ["a slash", "a/b", "b"],
+        ["a dot", "a.b", "a.b"],
+        ["an underscore", "a_b", "a_b"],
+        ["nothing", '""', "x"],
+    ])("names the file and the id for an unpublished md whose id has %s", (_label, id, fileName) => {
+        for (const [folder, source] of [["thoughts", thoughtSource], ["books", bookSource]] as const) {
+            const key = `./${folder}/${fileName}.md`
+            const parse = () => parseNoteSources([{ key, raw: source(id, { publish: false }).raw }])
+            expect(parse, key).toThrow(NoteFrontmatterError)
+            expect(parse, key).toThrow(`${key}: invalid frontmatter: id `)
+        }
+    })
+
     it("orders newest updatedAt first, then id, then kind, whatever the input order", () => {
         // the +09:00 date is the older one in time but the larger one as a string
         const sources = [

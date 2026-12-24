@@ -423,8 +423,8 @@ describe("notes and books on 3F", () => {
     it.each<[string, GroupSlug[], string[], string[]]>([
         ["neither has a paper", [], ["ポートフォリオ"], ["作ったもの", "階段"]],
         ["only notes has a paper", ["notes"], ["ポートフォリオ", "ノート"], ["作ったもの", "ノート", "階段"]],
-        ["only books has a paper", ["books"], ["ポートフォリオ", "本棚"], ["作ったもの", "本棚", "階段"]],
-        ["both have papers", ["notes", "books"], ["ポートフォリオ", "ノート", "本棚"], ["作ったもの", "ノート", "本棚", "階段"]],
+        ["only books has a paper", ["books"], ["ポートフォリオ", "本棚"], ["作ったもの", "書庫", "階段"]],
+        ["both have papers", ["notes", "books"], ["ポートフォリオ", "ノート", "本棚"], ["作ったもの", "ノート", "書庫", "階段"]],
     ])("lists them in what the floor holds and in its rooms only with papers: %s", (_, slugs, groups, rooms) => {
         const floorView = view(dataWith(...slugs), FLOOR)
         expect(floorView.papers).toEqual(groups.map((title) => ({ title, line: "1 件" })))
@@ -433,7 +433,7 @@ describe("notes and books on 3F", () => {
 
     it.each<[GroupSlug, string, string]>([
         ["notes", "「ノート」です。考えたことのメモです。", "ノートのページで読む"],
-        ["books", "「本棚」です。読んだ本のメモです。", "本棚のページで読む"],
+        ["books", "「書庫」です。読んだ本のメモです。", "本棚のページで読む"],
     ])("introduces the room of %s and leads to its list", (slug, text, label) => {
         const roomView = view(dataWith("notes", "books"), room(slug))
         expect(roomView.text).toBe(`${text}置いてあるものは、下のとおりです。`)

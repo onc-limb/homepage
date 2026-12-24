@@ -123,7 +123,7 @@ export const FLOORS: Floor[] = [
                 "git log --oneline ~/3f/portfolios",
             ),
             group("3f", "notes", "ノート", "ノート", "考えたことのメモです。", null, "ls ~/3f/notes", true),
-            group("3f", "books", "本棚", "本棚", "読んだ本のメモです。", null, "ls ~/3f/books", true),
+            group("3f", "books", "本棚", "書庫", "読んだ本のメモです。", null, "ls ~/3f/books", true),
         ],
     },
     {
