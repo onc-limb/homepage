@@ -19,3 +19,5 @@
 - HSTS と Permissions-Policy は付けていない。
 
 `/_next/static` と public のファイルは Worker を通らず assets から直接返るため、これらのヘッダの対象外（`public/_headers` は置いていない）。
+
+`redirects()` と末尾スラッシュの 308 の応答にも付かない（OpenNext がヘッダを付ける前に返すため）。転送先のページには付く。
