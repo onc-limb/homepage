@@ -3,7 +3,7 @@ import path from "node:path"
 import { describe, expect, it } from "vitest"
 
 import type { Entry } from "@/lib/building/entries"
-import { FLOORS, findGroup, toVirtualPath, type FloorId } from "@/lib/building/floors"
+import { FLOORS, findGroup, toVirtualPath, visibleGroups, type FloorId, type GroupSlug } from "@/lib/building/floors"
 import { layoutFloor } from "@/lib/building/layout"
 import { litRoomsOn, runSearches, searchCounts, SEARCHES, type SearchResult } from "@/lib/building/searches"
 
@@ -82,6 +82,20 @@ const profilePaper = (kind: "interests" | "certs", title: string, excerpt = ""):
     href: profile.url,
     tags: [],
 })
+
+const notePaper = (slug: GroupSlug): Entry => {
+    const group = findGroup(slug)
+    return {
+        path: `${toVirtualPath(group.url)}/n-${serial++}.md`,
+        floor: group.floor,
+        group: slug,
+        room: slug,
+        title: slug,
+        excerpt: "",
+        href: group.url,
+        tags: [],
+    }
+}
 
 const rooftop = (title: string, file: string): Entry => ({
     path: `~/rf/${file}.url`,
@@ -265,13 +279,14 @@ describe("runSearches()", () => {
 
     describe("tree -d -L 2 ~", () => {
         it("lists one line per floor from the rooftop down to B1, groups separated by two spaces", () => {
-            const result = resultOf(runSearches([skill("language", "TypeScript", 5)]), TREE)
+            const entries = [skill("language", "TypeScript", 5)]
+            const result = resultOf(runSearches(entries), TREE)
             const expected = [...FLOORS]
                 .reverse()
                 .map((floor) =>
                     floor.groups.length === 0
                         ? toVirtualPath(floor.url)
-                        : floor.groups.map((group) => toVirtualPath(group.url)).join("  ")
+                        : visibleGroups(floor, entries).map((group) => toVirtualPath(group.url)).join("  ")
                 )
 
             expect(result.paths).toEqual(expected)
@@ -279,6 +294,18 @@ describe("runSearches()", () => {
             expect(result.paths).toContain("~/2f/histories  ~/2f/skills")
             expect(result.paths[result.paths.length - 1]).toBe("~/b1/studies")
             expect(result.hits.map((hit) => hit.floor)).toEqual([...FLOORS].reverse().map((floor) => floor.id))
+        })
+
+        it.each<[string, GroupSlug[], string]>([
+            ["neither has a paper", [], "~/3f/portfolios"],
+            ["only notes has a paper", ["notes"], "~/3f/portfolios  ~/3f/notes"],
+            ["only books has a paper", ["books"], "~/3f/portfolios  ~/3f/books"],
+            ["both have papers", ["notes", "books"], "~/3f/portfolios  ~/3f/notes  ~/3f/books"],
+        ])("lists notes and books on 3F only with papers: %s", (_, slugs, line) => {
+            const result = resultOf(runSearches(slugs.map(notePaper)), TREE)
+            expect(result.hits.filter((hit) => hit.floor === "3f").map((hit) => hit.path)).toEqual([line])
+            // the contact has no papers either, and stays
+            expect(result.paths).toContain("~/1f/profile  ~/1f/contact")
         })
 
         it("shows the one-line result without a count, lights no room and counts no floor", () => {

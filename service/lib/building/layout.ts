@@ -4,7 +4,7 @@
 // 2D の地図と、後の一人称 3D は、同じ計算結果を使う。
 
 import { categoryOrder, categoryShortLabels, type SkillCategory } from "../skills-meta"
-import { findGroup, type Floor, type FloorId, type GroupSlug } from "./floors"
+import { findGroup, visibleGroups, type Floor, type FloorId, type GroupSlug } from "./floors"
 
 export interface Rect {
     x: number
@@ -115,7 +115,7 @@ function collectRooms(floor: Floor, entries: readonly LayoutEntry[]): RoomSpec[]
         }
     }
 
-    return floor.groups.flatMap((g): RoomSpec[] => {
+    return visibleGroups(floor, entries).flatMap((g): RoomSpec[] => {
         const inGroup = entries.filter((entry) => entry.group === g.slug)
         if (g.roomName !== null) return [{ id: g.slug, name: g.roomName, group: g.slug, count: inGroup.length }]
 

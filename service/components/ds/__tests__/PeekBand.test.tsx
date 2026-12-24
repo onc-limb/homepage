@@ -62,7 +62,11 @@ const LAYOUTS: Record<Exclude<FloorId, "rf">, FloorLayout> = {
         ...papers("skills", categoryOrder[0], 2),
         ...papers("skills", categoryOrder[3], 5),
     ]),
-    "3f": layoutFloor(findFloor("3f"), papers("portfolios", "portfolios", 3)),
+    "3f": layoutFloor(findFloor("3f"), [
+        ...papers("portfolios", "portfolios", 3),
+        ...papers("notes", "notes", 2),
+        ...papers("books", "books", 1),
+    ]),
 }
 
 const GROUP_SLUGS = FLOORS.flatMap((floor) => floor.groups.map((g) => g.slug))
@@ -111,6 +115,26 @@ describe("PeekBand on a group page", () => {
         expect(hrefs).not.toContain(findGroup("skills").url)
         expect(hrefs).toContain(findGroup("histories").url)
         expect(hrefs).toContain(findFloor("2f").url)
+    })
+
+    it.each<[string, GroupSlug[], Array<[string, string]>]>([
+        ["neither has a paper", [], []],
+        ["only notes has papers", ["notes"], [["ノート", "/3f/notes"]]],
+        ["only books has papers", ["books"], [["本棚", "/3f/books"]]],
+        ["both have papers", ["notes", "books"], [["ノート", "/3f/notes"], ["本棚", "/3f/books"]]],
+    ])("has the doors to notes and books on 3F only with papers: %s", (_, slugs, added) => {
+        const layout = layoutFloor(findFloor("3f"), [
+            ...papers("portfolios", "portfolios", 3),
+            ...slugs.flatMap((slug) => papers(slug, slug, 2)),
+        ])
+        const root = band(render(<PeekBand floor="3f" group="portfolios" layout={layout} />))
+        expect(readPeek(root).doors).toEqual([["3F へ戻る", "/3f"], ...added])
+    })
+
+    it("keeps the door to the contact, which has no papers", () => {
+        const layout = layoutFloor(findFloor("1f"), papers("profile", "profile", 2))
+        const root = band(render(<PeekBand floor="1f" group="profile" layout={layout} />))
+        expect(readPeek(root).doors).toEqual([["1F へ戻る", "/1f"], ["連絡先", "/1f/contact"]])
     })
 
     it("uses the small doors", () => {

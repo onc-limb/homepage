@@ -24,11 +24,24 @@ vi.mock("@/lib/skills", async (importOriginal) => ({
     getSkills: mocks.getSkills,
 }))
 
+// docs/notes has no md yet; the samples go through the real parseNoteSources
+const notes = vi.hoisted(() => ({ sources: [] as NoteSource[] }))
+vi.mock("@/lib/notes", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/notes")>()
+    return {
+        ...actual,
+        getThoughtNotes: () => actual.parseNoteSources(notes.sources).filter(actual.isThoughtNote),
+        getBookNotes: () => actual.parseNoteSources(notes.sources).filter(actual.isBookNote),
+    }
+})
+
 import sitemap, * as sitemapModule from "@/app/sitemap"
 import { FLOORS, findGroup } from "@/lib/building/floors"
+import type { NoteSource } from "@/lib/notes"
 import { parseSkillSources } from "@/lib/skills"
 import { hasSkillDetail, skillHref } from "@/lib/skills-meta"
 import { listProjects, projectHref, type Project } from "@/lib/portfolio"
+import { bookSource, thoughtSource } from "./note-sources"
 
 /** The real docs/skills md, as require.context would give them. */
 function realSkillSources() {
@@ -44,6 +57,7 @@ function realSkillSources() {
 
 beforeEach(() => {
     vi.unstubAllEnvs()
+    notes.sources = []
     mocks.getProjects.mockReset()
     mocks.listPublishedArticles.mockReset()
     mocks.getSkills.mockReset()
@@ -165,6 +179,40 @@ describe("sitemap", () => {
 
     it("is not forced to render dynamically, since it no longer reads the DB", () => {
         expect(sitemapModule).not.toHaveProperty("dynamic")
+    })
+
+    describe("notes and books", () => {
+        const THOUGHTS = [
+            thoughtSource({ id: "older", updatedAt: "2026-05-01T00:00:00+09:00" }),
+            thoughtSource({ id: "newer", updatedAt: "2026-06-01T00:00:00+09:00" }),
+        ]
+        const BOOKS = [bookSource({ id: "a-book", author: "著者", updatedAt: "2026-07-01T00:00:00+09:00" })]
+
+        it.each([
+            ["only notes has published ones", THOUGHTS, ["/3f/notes"]],
+            ["only books has published ones", BOOKS, ["/3f/books"]],
+            ["both have published ones", [...THOUGHTS, ...BOOKS], ["/3f/notes", "/3f/books"]],
+            [
+                "both have only unpublished ones",
+                [thoughtSource({ id: "draft", publish: false }), bookSource({ id: "draft", author: "著者", publish: false })],
+                [],
+            ],
+        ])("adds only the list pages with papers, without detail pages: %s", async (_, sources, added) => {
+            const before = (await sitemap()).map((entry) => new URL(entry.url).pathname)
+            notes.sources = sources
+            const after = (await sitemap()).map((entry) => new URL(entry.url).pathname)
+
+            expect(after.filter((pathname) => !before.includes(pathname))).toEqual(added)
+            expect(after).toHaveLength(before.length + added.length)
+        })
+
+        it("uses the newest updatedAt of each list as its timestamp", async () => {
+            notes.sources = [...THOUGHTS, ...BOOKS]
+            const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry]))
+
+            expect(byUrl.get("https://onc-limb.com/3f/notes")?.lastModified).toEqual(new Date("2026-06-01T00:00:00+09:00"))
+            expect(byUrl.get("https://onc-limb.com/3f/books")?.lastModified).toEqual(new Date("2026-07-01T00:00:00+09:00"))
+        })
     })
 
     it("drops the retired /books page", async () => {

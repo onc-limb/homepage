@@ -10,14 +10,16 @@ import {
     toPromptPath,
     toUrl,
     toVirtualPath,
+    visibleGroups,
+    type GroupSlug,
 } from "@/lib/building/floors"
 
 /**
  * FLOORS contract tests.
  *
- * Plan: lib/building/floors.ts に 5 つの階と 6 つの分類を定義し、
+ * Plan: lib/building/floors.ts に 5 つの階と 8 つの分類を定義し、
  *   URL (`/2f/skills`) と仮想パス (`~/2f/skills`) を相互に変換する関数を置く。
- *   notes / books はこの job では定義しない。
+ *   notes / books は公開の紙が 0 件の間は見せない。見せる分類は visibleGroups が紙から決める。
  *
  * Reference: order.md やること1, Issue #336, design-system.md 「階と URL」「コマンド」の表
  */
@@ -65,6 +67,20 @@ const EXPECTED_GROUPS = [
         command: "git log --oneline ~/3f/portfolios",
         url: "/3f/portfolios",
     },
+    {
+        floor: "3f",
+        slug: "notes",
+        name: "ノート",
+        command: "ls ~/3f/notes",
+        url: "/3f/notes",
+    },
+    {
+        floor: "3f",
+        slug: "books",
+        name: "本棚",
+        command: "ls ~/3f/books",
+        url: "/3f/books",
+    },
 ] as const
 
 const allGroups = () =>
@@ -98,13 +114,15 @@ describe("FLOORS", () => {
         ])
     })
 
-    it("defines exactly 6 groups with unique slugs and no notes / books", () => {
+    it("defines exactly 8 groups with unique slugs", () => {
         const slugs = allGroups().map(({ group }) => group.slug)
 
-        expect(slugs).toHaveLength(6)
-        expect(new Set(slugs).size).toBe(6)
-        expect(slugs).not.toContain("notes")
-        expect(slugs).not.toContain("books")
+        expect(slugs).toHaveLength(8)
+        expect(new Set(slugs).size).toBe(8)
+    })
+
+    it("puts notes and books after portfolios on 3F", () => {
+        expect(findFloor("3f").groups.map((group) => group.slug)).toEqual(["portfolios", "notes", "books"])
     })
 
     it("has no groups on the rooftop", () => {
@@ -182,6 +200,8 @@ describe("FLOORS nav names and group notes", () => {
             ["histories", null],
             ["skills", null],
             ["portfolios", null],
+            ["notes", null],
+            ["books", null],
         ])
     })
 })
@@ -209,11 +229,44 @@ describe("FLOORS guide descriptions", () => {
             ["histories", "組み込みから Web、機械学習、AI まで。関わってきた仕事を古い順に置いてあります。"],
             ["skills", null],
             ["portfolios", "個人で設計・開発・運用しているプロダクトです。"],
+            ["notes", "考えたことのメモです。"],
+            ["books", "読んだ本のメモです。"],
         ])
         // A room description belongs exactly to the groups that have a single room on the map
         for (const { group } of allGroups()) {
             expect(group.roomDescription === null, group.slug).toBe(group.roomName === null)
         }
+    })
+})
+
+describe("visibleGroups()", () => {
+    const papersOf = (...groups: (GroupSlug | null)[]) => groups.map((group) => ({ group }))
+    const slugsOn = (id: Parameters<typeof findFloor>[0], papers: { group: GroupSlug | null }[]) =>
+        visibleGroups(findFloor(id), papers).map((group) => group.slug)
+
+    it.each<[string, (GroupSlug | null)[], GroupSlug[]]>([
+        ["neither has a paper", ["portfolios"], ["portfolios"]],
+        ["only notes has a paper", ["portfolios", "notes"], ["portfolios", "notes"]],
+        ["only books has a paper", ["portfolios", "books"], ["portfolios", "books"]],
+        ["both have papers, in the order of FLOORS", ["books", "books", "notes"], ["portfolios", "notes", "books"]],
+    ])("decides notes and books separately on 3F when %s", (_, groups, expected) => {
+        expect(slugsOn("3f", papersOf(...groups))).toEqual(expected)
+    })
+
+    it("keeps every other group without papers, the contact included", () => {
+        // Given 紙が 1 枚も無い / Then 隠れるのは notes と books だけ
+        expect(FLOORS.flatMap((floor) => slugsOn(floor.id, []))).toEqual([
+            "studies",
+            "profile",
+            "contact",
+            "histories",
+            "skills",
+            "portfolios",
+        ])
+    })
+
+    it("ignores the papers without a group", () => {
+        expect(slugsOn("3f", papersOf(null))).toEqual(["portfolios"])
     })
 })
 
@@ -373,13 +426,13 @@ describe("toVirtualPath() / toUrl()", () => {
 
 describe("client safety", () => {
     // lib/building/floors.ts は Client Component から import されうるため、
-    // md を読み込むモジュール（skills / profile / portfolio / entries）や .md を import してはならない。
+    // md を読み込むモジュール（skills / profile / portfolio / notes / entries）や .md を import してはならない。
     it("floors.ts does not import modules that load markdown", () => {
         const source = fs.readFileSync(path.resolve(__dirname, "../floors.ts"), "utf-8")
         const specifiers = [...source.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1])
 
         for (const specifier of specifiers) {
-            expect(specifier).not.toMatch(/(^|\/)(skills|profile|portfolio|entries)$|\.md$/)
+            expect(specifier).not.toMatch(/(^|\/)(skills|profile|portfolio|notes|entries)$|\.md$/)
         }
     })
 })

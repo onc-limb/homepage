@@ -4,7 +4,7 @@
 // import しない（型も含む）。入力の紙は Entry が構造的に当てはまる最小の型（SearchEntry）で受ける。
 // 文面と絞り方の決まりは docs/design-system.md「案内人の文面と探しもの」にある。
 
-import { FLOORS, toVirtualPath, type FloorId, type GroupSlug } from "./floors"
+import { FLOORS, toVirtualPath, visibleGroups, type FloorId, type GroupSlug } from "./floors"
 import { roomIdOf } from "./layout"
 
 // runSearches が読む紙の項目。Entry はこの型に当てはまる
@@ -109,17 +109,18 @@ function runPaperSearch(search: PaperSearch, entries: readonly SearchEntry[]): S
 }
 
 // 屋上から B1 の順に、階ごとに 1 行（分類は空白 2 つで区切る。分類のない階は階のパス）
-function runTree(search: TreeSearch): SearchResult {
-    const hits = [...FLOORS].reverse().map(
-        (floor): SearchHit => ({
+function runTree(search: TreeSearch, entries: readonly SearchEntry[]): SearchResult {
+    const hits = [...FLOORS].reverse().map((floor): SearchHit => {
+        const groups = visibleGroups(floor, entries)
+        return {
             path:
-                floor.groups.length === 0
+                groups.length === 0
                     ? toVirtualPath(floor.url)
-                    : floor.groups.map((group) => toVirtualPath(group.url)).join("  "),
+                    : groups.map((group) => toVirtualPath(group.url)).join("  "),
             floor: floor.id,
             room: null,
-        })
-    )
+        }
+    })
     return {
         label: search.label,
         command: search.command,
@@ -131,7 +132,7 @@ function runTree(search: TreeSearch): SearchResult {
 }
 
 export function runSearches(entries: readonly SearchEntry[]): SearchResult[] {
-    return SEARCHES.map((search) => (search.kind === "tree" ? runTree(search) : runPaperSearch(search, entries)))
+    return SEARCHES.map((search) => (search.kind === "tree" ? runTree(search, entries) : runPaperSearch(search, entries)))
 }
 
 // 階ごとの当たった紙の数（部屋の数ではない）。件数を出さない探しものでは空

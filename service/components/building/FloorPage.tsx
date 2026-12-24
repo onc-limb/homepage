@@ -1,5 +1,5 @@
 import { getEntries } from "@/lib/building/entries"
-import { findFloor, type FloorId } from "@/lib/building/floors"
+import { findFloor, visibleGroups, type FloorId } from "@/lib/building/floors"
 import { groupLine } from "@/lib/building/guide"
 import { FloorFrame } from "./FloorFrame"
 import { FloorMapSection } from "./FloorMapSection"
@@ -7,7 +7,7 @@ import { FloorMapSection } from "./FloorMapSection"
 export async function FloorPage({ id }: { id: Exclude<FloorId, "rf"> }) {
     const floor = findFloor(id)
     const entries = await getEntries()
-    const doors = floor.groups.map((group) => ({
+    const doors = visibleGroups(floor, entries).map((group) => ({
         name: group.name,
         plate: groupLine(group, entries.filter((entry) => entry.group === group.slug).length),
         href: group.url,

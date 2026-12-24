@@ -85,7 +85,23 @@ describe("PERMANENT_REDIRECTS", () => {
         expect(PERMANENT_REDIRECTS.filter((entry) => entry.source.startsWith("/blog/"))).toEqual([])
     })
 
-    it("holds only these seven redirects, each permanent without a status code override", () => {
+    it("sends /books permanently to the bookshelf on 3F", () => {
+        expect(byOldUrl("/books")).toEqual([
+            { source: "/books", destination: findGroup("books").url, permanent: true },
+        ])
+        expect(findGroup("books").url).toBe("/3f/books")
+    })
+
+    it("redirects neither the paths under /books nor the new bookshelf URL", () => {
+        const matches = (source: string, pathname: string) =>
+            new RegExp(`^${source.replace(/:[a-z]+/gi, "[^/]+")}$`).test(pathname)
+        for (const pathname of ["/books/1", "/3f/books"]) {
+            expect(PERMANENT_REDIRECTS.filter((entry) => matches(entry.source, pathname)), pathname).toEqual([])
+        }
+        expect(PERMANENT_REDIRECTS.filter((entry) => entry.source.startsWith("/books/"))).toEqual([])
+    })
+
+    it("holds only these eight redirects, each permanent without a status code override", () => {
         expect(PERMANENT_REDIRECTS.map((entry) => entry.source)).toEqual([
             "/contact",
             "/social",
@@ -94,6 +110,7 @@ describe("PERMANENT_REDIRECTS", () => {
             "/portfolio",
             "/portfolio/:id",
             "/blog",
+            "/books",
         ])
         for (const entry of PERMANENT_REDIRECTS) {
             expect(entry.permanent, entry.source).toBe(true)
@@ -171,11 +188,8 @@ describe("retired pages", () => {
         }
     })
 
-    it("no longer has the app/books route and does not redirect /books", () => {
+    it("no longer has the app/books route", () => {
         expect(fs.existsSync(path.join(SERVICE_ROOT, "app/books")), "app/books").toBe(false)
-        expect(
-            PERMANENT_REDIRECTS.filter((entry) => entry.source === "/books" || entry.source.startsWith("/books/")),
-        ).toEqual([])
     })
 
     it("no longer has the book components", () => {
@@ -258,6 +272,9 @@ describe("retired pages", () => {
     it("has no import of the removed book modules nor a link to the removed book routes in app, components or lib", () => {
         const RETIRED_MODULE =
             /["'](?:@\/|(?:\.{1,2}\/)+)(?:[\w.-]+\/)*?(?:lib\/books|lib\/ogp|types\/book|validations\/book|components\/books(?:\/[\w.-]+)*|mock\/books\.json)["']/
+        // The one line that redirects the retired /books is allowed, once and only in lib/redirects.mjs.
+        const REDIRECTS_FILE = path.join("lib", "redirects.mjs")
+        const BOOKS_REDIRECT = '    { source: "/books", destination: "/3f/books", permanent: true },\n'
         const RETIRED_ROUTE = /["'`]\/(?:books|studio\/books|api\/books|api\/tags)(?:[/?][^"'`]*)?["'`]/
         const sourceFiles = ["app", "components", "lib"].flatMap((dir) =>
             fs
@@ -268,7 +285,8 @@ describe("retired pages", () => {
         expect(sourceFiles.length).toBeGreaterThan(0)
 
         const offending = sourceFiles.filter((file) => {
-            const source = fs.readFileSync(path.join(SERVICE_ROOT, file), "utf-8")
+            const text = fs.readFileSync(path.join(SERVICE_ROOT, file), "utf-8")
+            const source = file === REDIRECTS_FILE ? text.replace(BOOKS_REDIRECT, "") : text
             return RETIRED_MODULE.test(source) || RETIRED_ROUTE.test(source)
         })
         expect(offending).toEqual([])
