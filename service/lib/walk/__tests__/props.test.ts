@@ -3,7 +3,7 @@ import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
 import { SOCIAL_LINKS } from "@/lib/constants"
 import { getEntries } from "@/lib/building/entries"
-import { FLOORS, findFloor, type FloorId } from "@/lib/building/floors"
+import { FLOORS, findFloor, type FloorId, type GroupSlug } from "@/lib/building/floors"
 import { buildGuideFloorData, type GuideEntry } from "@/lib/building/guide"
 import { layoutFloor, type Point, type Rect, type RoomLayout } from "@/lib/building/layout"
 import { categoryOrder } from "@/lib/skills-meta"
@@ -108,6 +108,20 @@ const studies = (counts: number[]): GuideEntry[] =>
             title: `${categoryOrder[i]} ${n}`,
             excerpt: `paper ${n}`,
             href: `/b1/studies/${n}`,
+        }))
+    )
+
+// 3F の分類ごとに、紙を counts の枚数ずつ置く
+const thirdFloor = (counts: Partial<Record<GroupSlug, number>>): GuideEntry[] =>
+    (Object.entries(counts) as [GroupSlug, number][]).flatMap(([group, count]) =>
+        Array.from({ length: count }, (_, n) => ({
+            path: `~/3f/${group}/${n}.md`,
+            floor: "3f" as const,
+            group,
+            room: group,
+            title: `${group} ${n}`,
+            excerpt: `paper ${n}`,
+            href: `/3f/${group}/${n}`,
         }))
     )
 
@@ -253,6 +267,26 @@ describe("buildProps(): places", () => {
             const shelf = only(propsIn(props, room), "bookshelf")
             expect(Math.min(shelf.rect.w, shelf.rect.h)).toBeGreaterThan(0)
             expect(world.walls.filter((wall) => overlaps(shelf.rect, wall.rect))).toEqual([])
+            expectReachable(world, shelf.stand, room.name)
+            expect(propInReach(world, props, shelf.stand)?.id).toBe(shelf.id)
+        }
+    })
+})
+
+describe("buildProps(): notes and books on 3f", () => {
+    it.each([
+        [{ portfolios: 5 }, ["作ったもの"]],
+        [{ portfolios: 5, notes: 2 }, ["作ったもの", "ノート"]],
+        [{ portfolios: 5, books: 3 }, ["作ったもの", "本棚"]],
+        [{ portfolios: 5, notes: 2, books: 3 }, ["作ったもの", "ノート", "本棚"]],
+    ])("puts a bookshelf only in the rooms with papers, all within reach: %j", (counts, names) => {
+        const { layout, props, world } = setUp("3f", thirdFloor(counts))
+        expect(layout.rooms.map((room) => room.name)).toEqual(names)
+        expect(sorted(props.map((prop) => prop.kind))).toEqual(sorted(["stairs", ...names.map(() => "bookshelf")]))
+        for (const room of layout.rooms) {
+            const shelf = only(propsIn(props, room), "bookshelf")
+            expect(shelf.name).toBe(room.name)
+            expect(shelf.papers).toHaveLength(room.count)
             expectReachable(world, shelf.stand, room.name)
             expect(propInReach(world, props, shelf.stand)?.id).toBe(shelf.id)
         }

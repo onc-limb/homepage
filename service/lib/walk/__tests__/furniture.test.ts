@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { getEntries } from "@/lib/building/entries"
-import { FLOORS, findFloor, type FloorId } from "@/lib/building/floors"
+import { FLOORS, findFloor, type FloorId, type GroupSlug } from "@/lib/building/floors"
 import type { GuideEntry } from "@/lib/building/guide"
 import { layoutFloor, type FloorLayout, type Point, type Rect } from "@/lib/building/layout"
 import { categoryOrder } from "@/lib/skills-meta"
@@ -76,6 +76,20 @@ const papers = (floor: "b1" | "2f", counts: number[]): GuideEntry[] =>
             href: `/${floor}/${group}/${n}`,
         }))
     })
+
+// 3F の分類ごとに、紙を counts の枚数ずつ置く
+const thirdFloor = (counts: Partial<Record<GroupSlug, number>>): GuideEntry[] =>
+    (Object.entries(counts) as [GroupSlug, number][]).flatMap(([group, count]) =>
+        Array.from({ length: count }, (_, n) => ({
+            path: `~/3f/${group}/${n}.md`,
+            floor: "3f" as const,
+            group,
+            room: group,
+            title: `${group} ${n}`,
+            excerpt: `paper ${n}`,
+            href: `/3f/${group}/${n}`,
+        }))
+    )
 
 const contains = (outer: Rect, inner: Rect): boolean =>
     inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h
@@ -309,6 +323,23 @@ describe("buildFurniture(): other paper counts", () => {
         expectPlaced(result)
         expectReachable(result)
         expectFilled(result)
+    }, PATHFINDING_TIMEOUT)
+})
+
+describe("buildFurniture(): notes and books on 3f", () => {
+    it.each([
+        [{ portfolios: 5, notes: 2 }, ["portfolios", "notes"]],
+        [{ portfolios: 5, books: 3 }, ["portfolios", "books"]],
+        [{ portfolios: 5, notes: 2, books: 3 }, ["portfolios", "notes", "books"]],
+        // 本の紙が多いと折り返しが変わり、奥側が 2 部屋になる
+        [{ portfolios: 5, notes: 1, books: 40 }, ["portfolios", "notes", "books"]],
+    ])("places the furniture and keeps every bookshelf in reach: %j", (counts, rooms) => {
+        const result = setUp("3f", thirdFloor(counts))
+        expect(result.layout.rooms.map((room) => room.id)).toEqual(rooms)
+        expect(result.props.filter((prop) => prop.kind === "bookshelf")).toHaveLength(rooms.length)
+
+        expectPlaced(result)
+        expectReachable(result)
     }, PATHFINDING_TIMEOUT)
 })
 

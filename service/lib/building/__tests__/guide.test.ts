@@ -411,6 +411,37 @@ describe("buildGuideFloorData()", () => {
     })
 })
 
+describe("notes and books on 3F", () => {
+    const portfolio = paper("portfolios", "portfolios", "作品", "説明")
+    const dataWith = (...slugs: GroupSlug[]): GuideFloorData => {
+        const papers = [portfolio, ...slugs.map((slug) => paper(slug, slug, `${slug} の紙`, "一行"))]
+        return buildGuideFloorData(layoutFloor(findFloor("3f"), papers), papers)
+    }
+    const view = (data: GuideFloorData, focus: GuideFocus): GuideView =>
+        composeGuide({ place: "floor", data, focus, search: null })
+
+    it.each<[string, GroupSlug[], string[], string[]]>([
+        ["neither has a paper", [], ["ポートフォリオ"], ["作ったもの", "階段"]],
+        ["only notes has a paper", ["notes"], ["ポートフォリオ", "ノート"], ["作ったもの", "ノート", "階段"]],
+        ["only books has a paper", ["books"], ["ポートフォリオ", "本棚"], ["作ったもの", "本棚", "階段"]],
+        ["both have papers", ["notes", "books"], ["ポートフォリオ", "ノート", "本棚"], ["作ったもの", "ノート", "本棚", "階段"]],
+    ])("lists them in what the floor holds and in its rooms only with papers: %s", (_, slugs, groups, rooms) => {
+        const floorView = view(dataWith(...slugs), FLOOR)
+        expect(floorView.papers).toEqual(groups.map((title) => ({ title, line: "1 件" })))
+        expect(names(floorView)).toEqual(rooms)
+    })
+
+    it.each<[GroupSlug, string, string]>([
+        ["notes", "「ノート」です。考えたことのメモです。", "ノートのページで読む"],
+        ["books", "「本棚」です。読んだ本のメモです。", "本棚のページで読む"],
+    ])("introduces the room of %s and leads to its list", (slug, text, label) => {
+        const roomView = view(dataWith("notes", "books"), room(slug))
+        expect(roomView.text).toBe(`${text}置いてあるものは、下のとおりです。`)
+        expect(roomView.papers).toEqual([{ title: `${slug} の紙`, line: "一行" }])
+        expect(roomView.destinations).toEqual([{ label, href: `/3f/${slug}` }])
+    })
+})
+
 describe("guide.ts source", () => {
     const source = fs.readFileSync(path.resolve(__dirname, "../guide.ts"), "utf-8")
 

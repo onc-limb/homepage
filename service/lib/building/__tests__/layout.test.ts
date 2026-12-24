@@ -2,7 +2,15 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, it, expect, vi } from "vitest"
 import { getEntries } from "@/lib/building/entries"
-import { FLOORS, findFloor, findGroup, type Floor, type FloorId, type GroupSlug } from "@/lib/building/floors"
+import {
+    FLOORS,
+    findFloor,
+    findGroup,
+    visibleGroups,
+    type Floor,
+    type FloorId,
+    type GroupSlug,
+} from "@/lib/building/floors"
 import {
     layoutFloor,
     projectTopDown,
@@ -157,7 +165,7 @@ function expectValidLayout(layout: FloorLayout) {
 // 今のデータから、FLOORS と categoryOrder の順に期待する部屋の id と枚数を作る
 function expectedRooms(floor: Floor, entries: LayoutEntry[]): { id: string; count: number }[] {
     if (floor.id === "rf") return entries.map((entry) => ({ id: entry.path, count: 1 }))
-    return floor.groups.flatMap((g): { id: string; count: number }[] => {
+    return visibleGroups(floor, entries).flatMap((g): { id: string; count: number }[] => {
         const inGroup = entries.filter((entry) => entry.group === g.slug)
         if (g.slug === "skills" || g.slug === "studies") {
             return categoryOrder
@@ -200,6 +208,8 @@ describe("room names", () => {
         expect(findGroup("contact").roomName).toBe("受付・連絡先")
         expect(findGroup("histories").roomName).toBe("経歴")
         expect(findGroup("portfolios").roomName).toBe("作ったもの")
+        expect(findGroup("notes").roomName).toBe("ノート")
+        expect(findGroup("books").roomName).toBe("本棚")
         expect(findGroup("skills").roomName).toBeNull()
         expect(findGroup("studies").roomName).toBeNull()
     })
@@ -237,6 +247,14 @@ describe("layoutFloor() with the current data", () => {
         for (const room of twoF.slice(1)) {
             expect(room.name).toBe(categoryShortLabels[room.id as keyof typeof categoryShortLabels])
         }
+    })
+
+    it("keeps the portfolios as the only room of 3F, over the whole front row, while there are no notes and no books", async () => {
+        const entries = onFloor(await getEntries(), "3f")
+        const layout = layoutFloor(findFloor("3f"), entries)
+        expect(layout.rooms.map(({ id, count, row, rect }) => ({ id, count, row, rect }))).toEqual([
+            { id: "portfolios", count: entries.length, row: "front", rect: { x: 0, y: 290, w: 760, h: 230 } },
+        ])
     })
 
     it("still holds after adding one room", async () => {
@@ -288,6 +306,35 @@ describe("layoutFloor() rooms", () => {
 
         expect(layout.rooms.map((room) => room.id)).toEqual(["~/rf/github.url", "~/rf/zenn.url", "~/rf/x.url"])
         expect(layout.rooms.map((room) => room.name)).toEqual(["GitHub", "Zenn", "X"])
+    })
+})
+
+describe("layoutFloor() notes and books on 3F", () => {
+    const threeF = (notes: number, books: number) =>
+        layoutFloor(findFloor("3f"), [
+            ...papers("portfolios", "portfolios", 5),
+            ...papers("notes", "notes", notes),
+            ...papers("books", "books", books),
+        ])
+
+    it("lays out three rooms that do not overlap when both have papers", () => {
+        // 重み [8, 5, 6]: 奥側 [8]、手前側 [5, 6]（760 × 5/11 ≈ 345、760 × 6/11 ≈ 415）
+        const layout = threeF(2, 3)
+        expect(layout.rooms.map(({ id, name, count, rect }) => ({ id, name, count, rect }))).toEqual([
+            { id: "portfolios", name: "作ったもの", count: 5, rect: { x: 0, y: 0, w: 640, h: 230 } },
+            { id: "notes", name: "ノート", count: 2, rect: { x: 0, y: 290, w: 345, h: 230 } },
+            { id: "books", name: "本棚", count: 3, rect: { x: 345, y: 290, w: 415, h: 230 } },
+        ])
+        expectValidLayout(layout)
+    })
+
+    it.each([
+        [2, 0, ["portfolios", "notes"]],
+        [0, 3, ["portfolios", "books"]],
+    ])("makes a room only for the group with papers (notes %i, books %i)", (notes, books, expected) => {
+        const layout = threeF(notes, books)
+        expect(layout.rooms.map((room) => room.id)).toEqual(expected)
+        expectValidLayout(layout)
     })
 })
 

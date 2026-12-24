@@ -6,6 +6,8 @@ import { getEntries, type Entry } from "@/lib/building/entries"
 import { getProfile } from "@/lib/profile"
 import { getProjects } from "@/lib/portfolio"
 import { SOCIAL_LINKS } from "@/lib/constants"
+import type { NoteSource } from "@/lib/notes"
+import { bookSource, thoughtSource } from "@/lib/__tests__/note-sources"
 
 /**
  * getEntries contract tests.
@@ -49,8 +51,21 @@ vi.mock("@/lib/profile", async (importOriginal) => {
     }
 })
 
+// docs/notes の md の代わりに読ませる見本。既定は今のデータと同じ 0 件
+const notes = vi.hoisted(() => ({ sources: [] as NoteSource[] }))
+
+vi.mock("@/lib/notes", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/notes")>()
+    return {
+        ...actual,
+        getThoughtNotes: () => actual.parseNoteSources(notes.sources).filter(actual.isThoughtNote),
+        getBookNotes: () => actual.parseNoteSources(notes.sources).filter(actual.isBookNote),
+    }
+})
+
 afterEach(() => {
     careerOverride.value = null
+    notes.sources = []
 })
 
 const SKILLS_ROOT = path.resolve(__dirname, "../../../docs/skills")
@@ -86,7 +101,7 @@ describe("getEntries()", () => {
         expect(new Set(paths).size).toBe(paths.length)
     })
 
-    it("does not create notes or books entries", async () => {
+    it("does not create notes or books entries while there are none", async () => {
         const entries = await getEntries()
 
         expect(entries.filter((entry) => /^~\/3f\/(notes|books)(\/|$)/.test(entry.path))).toEqual([])
@@ -303,6 +318,84 @@ describe("getEntries()", () => {
                     }),
                 )
             }
+        })
+    })
+
+    describe("notes and books", () => {
+        it("creates one entry per published note with its topics as excerpt and tags", async () => {
+            notes.sources = [
+                thoughtSource({
+                    id: "sample-note",
+                    title: "境界の話",
+                    topics: ["設計", "チーム"],
+                    updatedAt: "2026-02-10T09:00:00+09:00",
+                }),
+            ]
+            const entries = await getEntries()
+
+            expect(entries.filter((entry) => entry.group === "notes")).toEqual([
+                {
+                    path: "~/3f/notes/sample-note.md",
+                    floor: "3f",
+                    group: "notes",
+                    room: "notes",
+                    title: "境界の話",
+                    excerpt: "設計 · チーム",
+                    href: "/3f/notes/sample-note",
+                    tags: ["設計", "チーム"],
+                    date: "2026-02-10T09:00:00+09:00",
+                },
+            ])
+            expect(entries.filter((entry) => entry.group === "books")).toEqual([])
+        })
+
+        it("creates one entry per published book with its author as excerpt and its topics as tags", async () => {
+            notes.sources = [
+                bookSource({
+                    id: "sample-book",
+                    title: "読んだ本",
+                    author: "著者 A",
+                    topics: ["設計"],
+                    updatedAt: "2026-03-01T09:00:00+09:00",
+                }),
+            ]
+            const entries = await getEntries()
+
+            expect(entries.filter((entry) => entry.group === "books")).toEqual([
+                {
+                    path: "~/3f/books/sample-book.md",
+                    floor: "3f",
+                    group: "books",
+                    room: "books",
+                    title: "読んだ本",
+                    excerpt: "著者 A",
+                    href: "/3f/books/sample-book",
+                    tags: ["設計"],
+                    date: "2026-03-01T09:00:00+09:00",
+                },
+            ])
+            expect(entries.filter((entry) => entry.group === "notes")).toEqual([])
+        })
+
+        it("keeps every path unique when a note and a book share the same id", async () => {
+            notes.sources = [thoughtSource({ id: "same" }), bookSource({ id: "same", author: "著者" })]
+            const paths = (await getEntries()).map((entry) => entry.path)
+
+            expect(paths).toEqual(expect.arrayContaining(["~/3f/notes/same.md", "~/3f/books/same.md"]))
+            expect(new Set(paths).size).toBe(paths.length)
+        })
+
+        it("does not include unpublished notes and books", async () => {
+            notes.sources = [
+                thoughtSource({ id: "open" }),
+                thoughtSource({ id: "draft", publish: false }),
+                bookSource({ id: "draft-book", author: "著者", publish: false }),
+            ]
+            const entries = await getEntries()
+
+            expect(entries.filter((entry) => /^~\/3f\/(notes|books)\//.test(entry.path)).map((entry) => entry.path)).toEqual([
+                "~/3f/notes/open.md",
+            ])
         })
     })
 

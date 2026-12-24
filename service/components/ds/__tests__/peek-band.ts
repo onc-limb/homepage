@@ -1,6 +1,6 @@
 import { expect } from "vitest"
 
-import { findFloor, findGroup, floorTitle, type FloorId, type GroupSlug } from "@/lib/building/floors"
+import { findFloor, findGroup, floorTitle, visibleGroups, type FloorId, type GroupSlug } from "@/lib/building/floors"
 import { layoutFloor, type FloorLayout, type LayoutEntry } from "@/lib/building/layout"
 import { categoryLabels, type SkillCategory } from "@/lib/skills-meta"
 
@@ -71,13 +71,18 @@ const backDoor = (slug: GroupSlug): [string, string] => {
 }
 
 /** A group page: every room of the group selected, no labels, the floor title and the group name,
- *  the door back to the floor and the doors to the other groups of the floor. */
+ *  the door back to the floor and the doors to the other groups shown on the floor. */
 export function groupPeek(slug: GroupSlug, layout: FloorLayout): ExpectedPeek {
     const group = findGroup(slug)
     const floor = findFloor(group.floor)
     return {
         line: [floorTitle(floor), group.name].join(PEEK_SEPARATOR),
-        doors: [backDoor(slug), ...floor.groups.filter((g) => g.slug !== slug).map((g): [string, string] => [g.name, g.url])],
+        doors: [
+            backDoor(slug),
+            ...visibleGroups(floor, layout.rooms)
+                .filter((g) => g.slug !== slug)
+                .map((g): [string, string] => [g.name, g.url]),
+        ],
         selected: layout.rooms.map((room) => room.group === slug),
         labels: [],
     }
