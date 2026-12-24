@@ -2,6 +2,7 @@ import {
     type ContactFormState,
     type ContactFormValuesRaw,
 } from "@/lib/contact-form-state"
+import { isContactRateLimited } from "@/lib/contact-rate-limit"
 import { createContact, markContactNotified } from "@/lib/contacts"
 import { CONTACT_EMAIL } from "@/lib/constants"
 import { logger } from "@/lib/logger"
@@ -19,6 +20,11 @@ const log = logger.child({ scope: "contact.submission" })
 /** 保存に失敗したときの逃げ道。メールでの直接連絡へ誘導する。 */
 const SAVE_FAILED_MESSAGE =
     `送信に失敗しました。時間をおいて再度お試しいただくか、` +
+    `お手数ですが ${CONTACT_EMAIL} 宛に直接ご連絡ください。`
+
+/** 送信回数の上限を超えたときの案内。 */
+const RATE_LIMITED_MESSAGE =
+    `短い時間に送信が続いたため、受け付けられませんでした。時間をおいて再度お試しいただくか、` +
     `お手数ですが ${CONTACT_EMAIL} 宛に直接ご連絡ください。`
 
 function formValue(formData: FormData, key: string): string {
@@ -77,6 +83,12 @@ export async function submitContact(
     }
 
     const input = parsed.data
+
+    // 入力の間違いで回数を消費させないよう、検証を通った送信だけを数える。
+    if (await isContactRateLimited()) {
+        log.warn("送信回数の上限を超えたため問い合わせを拒否しました")
+        return { status: "error", message: RATE_LIMITED_MESSAGE, values }
+    }
 
     let contactId: number
     try {
