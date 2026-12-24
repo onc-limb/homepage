@@ -66,7 +66,7 @@ export async function submitContact(
         return {
             status: "error",
             message:
-                "送信が速すぎます。お手数ですが、もう一度送信ボタンを押してください。",
+                "送信が速すぎます。お手数ですが、数秒おいてから、もう一度送信ボタンを押してください。",
             values,
         }
     }
