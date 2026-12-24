@@ -173,6 +173,18 @@ describe("ThemeProvider on the first render", () => {
         expect(narrowLabel()).toBe("ライト")
     })
 
+    it("does not undo a later switch that could not be saved", async () => {
+        vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+            throw new Error("blocked")
+        })
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {})
+        document.documentElement.setAttribute("data-theme", "light")
+        await renderToggle()
+        await act(async () => button().click())
+        expect(applied()).toBe("dark")
+        expect(narrowLabel()).toBe("ダーク")
+    })
+
     it("corrects data-theme and the label after hydrating the server HTML, without a mismatch", async () => {
         localStorage.setItem(THEME_STORAGE_KEY, "light")
         document.documentElement.setAttribute("data-theme", "dark")

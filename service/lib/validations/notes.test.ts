@@ -172,7 +172,7 @@ describe.each([
         expect(schema.safeParse({ ...frontmatter, id }).success).toBe(true)
     })
 
-    it.each(["", "日本語", "note-日本語", "ｂｏｏｋ", "a b", " a", "a/b", "a.b", "a_b"])("rejects %j", (id) => {
+    it.each(["", "日本語", "note-日本語", "ｂｏｏｋ", "a b", " a", "a/b", "a.b", "a_b", "a\n", "a\nb"])("rejects %j", (id) => {
         expect(issuePaths(schema, { ...frontmatter, id })).toEqual([["id"]])
     })
 })

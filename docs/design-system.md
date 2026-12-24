@@ -122,7 +122,7 @@ Home を開いたとき、上から順に見て、最初に当てはまったも
 
 ### 外枠
 
-- 現在地はシェルのプロンプト風に出す（`guest@onclimb:~/2f/skills$`。Home は `guest@onclimb:~$`）。`guest@onclimb` は prompt 色、パスは link 色
+- 現在地はシェルのプロンプト風に出す（`guest@onclimb:~/2f/skills$`。Home は `guest@onclimb:~$`）。`guest@onclimb` は prompt 色、パスは link 色。存在しない URL の 404 では `guest@onclimb:~$` とし、ナビのどの項目にも印を付けない（事前に描いた HTML は実際の URL を知らないため）
 - ナビは「案内 / B1 自己学習 / 1F プロフィール / 2F 経歴・技術 / 3F 作品・考え / 屋上 リンク」。今いる階はアクセント色の下線で示す
 - テーマは light / dark。既定は OS の設定に従い、選んだ後はその選択を優先する
 
