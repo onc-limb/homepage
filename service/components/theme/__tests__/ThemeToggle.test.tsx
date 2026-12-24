@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
+import { createRoot, hydrateRoot, type Root } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { NARROW_SCREEN_ONLY, WIDE_SCREEN_ONLY_INLINE } from "@/components/ds/screen-styles"
@@ -34,14 +35,22 @@ function withClasses(classes: string): HTMLElement {
 const wideLabel = () => withClasses(WIDE_SCREEN_ONLY_INLINE).textContent
 const narrowLabel = () => withClasses(NARROW_SCREEN_ONLY).textContent
 
+const toggle = (
+    <ThemeProvider>
+        <ThemeToggle />
+    </ThemeProvider>
+)
+
 async function renderToggle() {
-    await act(async () =>
-        root.render(
-            <ThemeProvider>
-                <ThemeToggle />
-            </ThemeProvider>
-        )
-    )
+    await act(async () => root.render(toggle))
+}
+
+const applied = () => document.documentElement.getAttribute("data-theme")
+
+/** The page as the visitor who chose `theme` finds it: saved, and applied by themeBootScript. */
+function choose(theme: string) {
+    localStorage.setItem(THEME_STORAGE_KEY, theme)
+    document.documentElement.setAttribute("data-theme", theme)
 }
 
 beforeEach(() => {
@@ -58,6 +67,7 @@ afterEach(async () => {
     container.remove()
     localStorage.clear()
     document.documentElement.removeAttribute("data-theme")
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
 })
 
@@ -66,7 +76,7 @@ describe("ThemeToggle label", () => {
         ["light", "表示: ライト", "ライト"],
         ["dark", "表示: ダーク", "ダーク"],
     ])("shows the current theme %s as a small door with wide and narrow texts", async (theme, wide, narrow) => {
-        document.documentElement.setAttribute("data-theme", theme)
+        choose(theme)
         await renderToggle()
         expect(button().getAttribute("type")).toBe("button")
         const doorClasses = [button(), ...Array.from(button().querySelectorAll("*"))].flatMap((e) =>
@@ -89,7 +99,7 @@ describe("ThemeToggle label", () => {
 
 describe("ThemeToggle switching", () => {
     it("switches data-theme, saves the choice and updates the label", async () => {
-        document.documentElement.setAttribute("data-theme", "dark")
+        choose("dark")
         await renderToggle()
         await act(async () => button().click())
         expect(document.documentElement.getAttribute("data-theme")).toBe("light")
@@ -111,5 +121,74 @@ describe("ThemeProvider without a saved choice", () => {
         stubOsDark(dark)
         await renderToggle()
         expect(narrowLabel()).toBe(narrow)
+    })
+})
+
+// On a 404 the browser draws the whole page again, so <html> is back to the served data-theme
+// and themeBootScript does not run.
+describe("ThemeProvider on the first render", () => {
+    const onThemeChange = vi.fn()
+    beforeEach(() => {
+        onThemeChange.mockClear()
+        document.addEventListener("themechange", onThemeChange)
+    })
+    afterEach(() => document.removeEventListener("themechange", onThemeChange))
+
+    it.each([
+        ["the saved light", "light", true, "dark", "light", "ライト"],
+        ["the saved dark", "dark", false, "light", "dark", "ダーク"],
+        ["the light OS setting", null, false, "dark", "light", "ライト"],
+        ["the dark OS setting", null, true, "light", "dark", "ダーク"],
+    ])("corrects data-theme to %s", async (_label, saved, osDark, served, expected, narrow) => {
+        if (saved !== null) localStorage.setItem(THEME_STORAGE_KEY, saved)
+        stubOsDark(osDark)
+        document.documentElement.setAttribute("data-theme", served)
+        await renderToggle()
+        expect(applied()).toBe(expected)
+        expect(narrowLabel()).toBe(narrow)
+        expect(onThemeChange).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+        ["the saved choice", "light", true, "light"],
+        ["the OS setting", null, true, "dark"],
+    ])("leaves data-theme alone when it already matches %s", async (_label, saved, osDark, theme) => {
+        if (saved !== null) localStorage.setItem(THEME_STORAGE_KEY, saved)
+        stubOsDark(osDark)
+        document.documentElement.setAttribute("data-theme", theme)
+        const setAttribute = vi.spyOn(document.documentElement, "setAttribute")
+        await renderToggle()
+        expect(applied()).toBe(theme)
+        expect(setAttribute).not.toHaveBeenCalled()
+        expect(onThemeChange).not.toHaveBeenCalled()
+    })
+
+    it("follows the OS setting when localStorage throws", async () => {
+        vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+            throw new Error("blocked")
+        })
+        document.documentElement.setAttribute("data-theme", "dark")
+        await renderToggle()
+        expect(applied()).toBe("light")
+        expect(narrowLabel()).toBe("ライト")
+    })
+
+    it("corrects data-theme and the label after hydrating the server HTML, without a mismatch", async () => {
+        localStorage.setItem(THEME_STORAGE_KEY, "light")
+        document.documentElement.setAttribute("data-theme", "dark")
+        // The container is free for hydrateRoot only after the root of beforeEach is gone.
+        await act(async () => root.unmount())
+        container.innerHTML = renderToString(toggle)
+        expect(narrowLabel()).toBe("ダーク")
+
+        const onRecoverableError = vi.fn()
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+        await act(async () => {
+            root = hydrateRoot(container, toggle, { onRecoverableError })
+        })
+        expect(onRecoverableError).not.toHaveBeenCalled()
+        expect(consoleError).not.toHaveBeenCalled()
+        expect(applied()).toBe("light")
+        expect(narrowLabel()).toBe("ライト")
     })
 })

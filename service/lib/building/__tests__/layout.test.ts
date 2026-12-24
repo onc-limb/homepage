@@ -209,7 +209,7 @@ describe("room names", () => {
         expect(findGroup("histories").roomName).toBe("経歴")
         expect(findGroup("portfolios").roomName).toBe("作ったもの")
         expect(findGroup("notes").roomName).toBe("ノート")
-        expect(findGroup("books").roomName).toBe("本棚")
+        expect(findGroup("books").roomName).toBe("書庫")
         expect(findGroup("skills").roomName).toBeNull()
         expect(findGroup("studies").roomName).toBeNull()
     })
@@ -323,7 +323,7 @@ describe("layoutFloor() notes and books on 3F", () => {
         expect(layout.rooms.map(({ id, name, count, rect }) => ({ id, name, count, rect }))).toEqual([
             { id: "portfolios", name: "作ったもの", count: 5, rect: { x: 0, y: 0, w: 640, h: 230 } },
             { id: "notes", name: "ノート", count: 2, rect: { x: 0, y: 290, w: 345, h: 230 } },
-            { id: "books", name: "本棚", count: 3, rect: { x: 345, y: 290, w: 415, h: 230 } },
+            { id: "books", name: "書庫", count: 3, rect: { x: 345, y: 290, w: 415, h: 230 } },
         ])
         expectValidLayout(layout)
     })

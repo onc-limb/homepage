@@ -4,6 +4,7 @@ import {
     createContext,
     useCallback,
     useContext,
+    useLayoutEffect,
     useSyncExternalStore,
 } from "react"
 import {
@@ -26,9 +27,8 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined)
 
 /**
  * `<html data-theme>` に適用済みのテーマを購読する。
- * themeBootScript が hydration 前に初期テーマを適用するので、
- * effect で state を同期し直す必要がない（React 19 の
- * react-hooks/set-state-in-effect が禁じるカスケードレンダーを避ける）。
+ * 属性を外部の store として読むので、effect で state を同期し直す必要がない
+ * （React 19 の react-hooks/set-state-in-effect が禁じるカスケードレンダーを避ける）。
  */
 function subscribeToTheme(onStoreChange: () => void): () => void {
     document.addEventListener("themechange", onStoreChange)
@@ -49,11 +49,13 @@ function readSavedTheme(): Theme | null {
     }
 }
 
+function resolvePreferredTheme(): Theme {
+    return resolveTheme(readSavedTheme(), window.matchMedia(PREFERS_DARK_QUERY).matches)
+}
+
 function getThemeSnapshot(): Theme {
     const applied = document.documentElement.getAttribute("data-theme")
-    return isTheme(applied)
-        ? applied
-        : resolveTheme(readSavedTheme(), window.matchMedia(PREFERS_DARK_QUERY).matches)
+    return isTheme(applied) ? applied : resolvePreferredTheme()
 }
 
 function getThemeServerSnapshot(): Theme {
@@ -66,6 +68,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         getThemeSnapshot,
         getThemeServerSnapshot,
     )
+
+    // ページの中で notFound() を呼ぶ 404 はブラウザーで全体を描き直すため、themeBootScript が
+    // 動かず、data-theme が配信した HTML の値に戻る。描画の直後（表示の前）に付け直す。
+    useLayoutEffect(() => {
+        const preferred = resolvePreferredTheme()
+        if (document.documentElement.getAttribute("data-theme") !== preferred) applyTheme(preferred)
+    }, [])
 
     const setTheme = useCallback((next: Theme) => {
         // applyTheme が themechange を発火し、購読側が再レンダーを起こす。
