@@ -13,7 +13,8 @@ import { bookFrontmatterSchema, noteFrontmatterSchema, thoughtFrontmatterSchema 
  * updatedAt and publish (a boolean). Only a book has author (required), isbn,
  * officialUrl and readAt (optional). An unknown key or a value of the wrong
  * type fails, so the book keys are unknown keys for a thought. Nothing is
- * coerced or filled in. The templates under service/docs/templates pass the
+ * coerced or filled in. The id becomes the URL, so it is one or more ASCII letters,
+ * digits and hyphens. The templates under service/docs/templates pass the
  * schema of their kind.
  */
 
@@ -160,6 +161,19 @@ describe("bookFrontmatterSchema", () => {
 
     it("rejects an unknown key and points at it", () => {
         expect(issuePaths(bookFrontmatterSchema, { ...book, tags: ["a"] })).toEqual([["tags"]])
+    })
+})
+
+describe.each([
+    ["thought", thoughtFrontmatterSchema, thought],
+    ["book", bookFrontmatterSchema, book],
+] as const)("the id of a %s", (_kind, schema, frontmatter) => {
+    it.each(["a", "7", "Clean-Code", "book-12"])("accepts %j", (id) => {
+        expect(schema.safeParse({ ...frontmatter, id }).success).toBe(true)
+    })
+
+    it.each(["", "日本語", "note-日本語", "ｂｏｏｋ", "a b", " a", "a/b", "a.b", "a_b", "a\n", "a\nb"])("rejects %j", (id) => {
+        expect(issuePaths(schema, { ...frontmatter, id })).toEqual([["id"]])
     })
 })
 

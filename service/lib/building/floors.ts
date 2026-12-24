@@ -3,7 +3,7 @@
 // import しない。中身の一覧は lib/building/entries.ts（サーバー側専用）にある。
 
 export type FloorId = "b1" | "1f" | "2f" | "3f" | "rf"
-export type GroupSlug = "studies" | "profile" | "contact" | "histories" | "skills" | "portfolios"
+export type GroupSlug = "studies" | "profile" | "contact" | "histories" | "skills" | "portfolios" | "notes" | "books"
 export type FloorMaterial = "wood" | "stone" | "deck"
 
 export interface FloorGroup {
@@ -15,6 +15,7 @@ export interface FloorGroup {
     note: string | null
     command: string // 見出しに添えるコマンド（`$ ` は付けない）
     url: string // URL（/<階>/<slug>）
+    hiddenWhenEmpty: boolean // true の分類は、紙が 0 件の間はどこにも出さない（visibleGroups）
 }
 
 export interface Floor {
@@ -36,9 +37,10 @@ const group = (
     roomDescription: string | null,
     note: string | null,
     command: string,
+    hiddenWhenEmpty = false,
 ): FloorGroup => {
     const url = `/${floor}/${slug}`
-    return { floor, slug, name, roomName, roomDescription, note, command, url }
+    return { floor, slug, name, roomName, roomDescription, note, command, url, hiddenWhenEmpty }
 }
 
 export const FLOORS: Floor[] = [
@@ -120,6 +122,8 @@ export const FLOORS: Floor[] = [
                 null,
                 "git log --oneline ~/3f/portfolios",
             ),
+            group("3f", "notes", "ノート", "ノート", "考えたことのメモです。", null, "ls ~/3f/notes", true),
+            group("3f", "books", "本棚", "書庫", "読んだ本のメモです。", null, "ls ~/3f/books", true),
         ],
     },
     {
@@ -153,6 +157,11 @@ export function findGroup(slug: GroupSlug): FloorGroup {
         if (found) return found
     }
     throw new Error(`Unknown group: ${slug}`)
+}
+
+/** 階の分類のうち、訪問者に見せるもの。分類を並べる所は、floor.groups を直接読まずにこれを使う */
+export function visibleGroups(floor: Floor, papers: readonly { group: GroupSlug | null }[]): FloorGroup[] {
+    return floor.groups.filter((g) => !g.hiddenWhenEmpty || papers.some((paper) => paper.group === g.slug))
 }
 
 // "/2f/skills" → "~/2f/skills"

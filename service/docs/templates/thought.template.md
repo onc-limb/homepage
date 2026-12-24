@@ -1,6 +1,7 @@
 ---
 # ノート（thought）の雛形。service/docs/notes/thoughts/<id>.md に置く
 # 知らない鍵は失敗になる。author・isbn・officialUrl・readAt は本（book）だけの鍵
+# 本文の生の HTML（タグとコメント）は画面に出ない。< を含む語（例: List<String>）は ` で囲む
 id: note-id                          # ファイル名（.md を除く）と同じにする（英数字とハイフン）
 title: ノートのタイトル
 kind: thought                        # 置き場 thoughts/ と合わせる

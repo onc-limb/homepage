@@ -1,5 +1,8 @@
 import { MetadataRoute } from "next"
-import { FLOORS, findGroup } from "@/lib/building/floors"
+import { getEntries } from "@/lib/building/entries"
+import { FLOORS, findGroup, visibleGroups } from "@/lib/building/floors"
+import { getBookNotes, getThoughtNotes } from "@/lib/notes"
+import { noteHref } from "@/lib/notes-meta"
 import { getProjects, listProjects, projectHref } from "@/lib/portfolio"
 import { getSkills } from "@/lib/skills"
 import { hasSkillDetail, skillHref } from "@/lib/skills-meta"
@@ -10,10 +13,25 @@ function latestDate(values: string[]): Date | undefined {
     return new Date(Math.max(...timestamps))
 }
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://onc-limb.com").replace(/\/$/, "")
     const projects = getProjects()
     const portfolioLastModified = latestDate(projects.map((project) => project.updatedAt))
+
+    // 紙があるときだけ出す分類の一覧ページ
+    const entries = await getEntries()
+    const optionalListPages: MetadataRoute.Sitemap = FLOORS.flatMap((floor) => visibleGroups(floor, entries))
+        .filter((group) => group.hiddenWhenEmpty)
+        .map((group) => {
+            const dates = entries.filter((entry) => entry.group === group.slug).flatMap((entry) => entry.date ?? [])
+            const lastModified = latestDate(dates)
+            return {
+                url: `${baseUrl}${group.url}`,
+                ...(lastModified ? { lastModified } : {}),
+                changeFrequency: "monthly" as const,
+                priority: 0.9,
+            }
+        })
 
     // 静的ページ
     const staticPages: MetadataRoute.Sitemap = [
@@ -53,6 +71,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
             changeFrequency: "monthly",
             priority: 0.9,
         },
+        ...optionalListPages,
         {
             url: `${baseUrl}${findGroup("contact").url}`,
             changeFrequency: "yearly",
@@ -68,6 +87,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
         priority: 0.8,
     }))
 
+    // ノートと本の詳細ページ
+    const notePages: MetadataRoute.Sitemap = [...getThoughtNotes(), ...getBookNotes()].map((note) => ({
+        url: `${baseUrl}${noteHref(note)}`,
+        lastModified: new Date(note.updatedAt),
+        changeFrequency: "monthly" as const,
+        priority: 0.8,
+    }))
+
     // スキル詳細ページ
     const skillPages: MetadataRoute.Sitemap = getSkills().filter(hasSkillDetail).map((skill) => ({
         url: `${baseUrl}${skillHref(skill)}`,
@@ -75,5 +102,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
         priority: 0.8,
     }))
 
-    return [...staticPages, ...portfolioPages, ...skillPages]
+    return [...staticPages, ...portfolioPages, ...notePages, ...skillPages]
 }

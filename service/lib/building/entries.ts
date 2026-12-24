@@ -1,8 +1,10 @@
 // 建物の中身（「紙」）の一覧を作るモジュール。サーバー側専用。
-// getSkills / getProfile / getProjects が md を読み込むため、Client Component から import しない。
+// getSkills / getProfile / getProjects / getThoughtNotes / getBookNotes が md を読み込むため、Client Component から import しない。
 // クライアントで使う定数と変換は lib/building/floors.ts にある。
 
 import { SOCIAL_LINKS } from "../constants"
+import { getBookNotes, getThoughtNotes } from "../notes"
+import { noteExcerpt, noteGroup, noteHref, noteVirtualPath } from "../notes-meta"
 import { getParsedProfile, getProfile, listHistories, toSerialNumber, type CareerItem } from "../profile"
 import { getProjects, projectHref, projectVirtualPath } from "../portfolio"
 import { getSkills, levelLabels, type SkillLevel } from "../skills"
@@ -37,6 +39,7 @@ export async function getEntries(): Promise<Entry[]> {
         ...historyEntries(parsed.career),
         ...profileEntries(profile.data.title, parsed.interests, parsed.certs),
         ...portfolioEntries(),
+        ...noteEntries(),
         ...rooftopEntries(),
     ]
 }
@@ -113,6 +116,23 @@ function portfolioEntries(): Entry[] {
         tags: project.technologies,
         date: project.updatedAt,
     }))
+}
+
+function noteEntries(): Entry[] {
+    return [...getThoughtNotes(), ...getBookNotes()].map((note) => {
+        const group = findGroup(noteGroup(note))
+        return {
+            path: noteVirtualPath(note),
+            floor: group.floor,
+            group: group.slug,
+            room: group.slug,
+            title: note.title,
+            excerpt: noteExcerpt(note),
+            href: noteHref(note),
+            tags: note.topics,
+            date: note.updatedAt,
+        }
+    })
 }
 
 // 外部リンクの名前は、名前の最初の英単語を小文字にしたもの（"X (Twitter)" → x）

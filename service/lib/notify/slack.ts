@@ -49,7 +49,9 @@ function buildPayload(contact: ContactNotification) {
     })
 
     const mention = mentionPrefix()
-    const summary = `新しいお問い合わせ: ${contact.name} 様（${contact.categoryLabel}）`
+    const summary = escapeMrkdwn(
+        `新しいお問い合わせ: ${contact.name} 様（${contact.categoryLabel}）`
+    )
 
     return {
         // blocks を表示できないクライアント（通知バナーなど）向けのフォールバック。

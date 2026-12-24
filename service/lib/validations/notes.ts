@@ -10,8 +10,11 @@ import { z } from "zod"
 // 一覧は updatedAt で並べるので、読めない日付は並びを黙って壊す。YAML のクォートしない日付（Date）は型の違いで失敗する
 const noteDateTime = z.string().refine((value) => !Number.isNaN(Date.parse(value)), { message: "must be a date-time" })
 
+// id はそのまま詳細ページの URL になる。日本語や空白は、一覧と sitemap に出ても詳細が 404 になるので、雛形の決まり（英数字とハイフン）に揃える
+const noteId = z.string().regex(/^[A-Za-z0-9-]+$/, { message: "must contain only ASCII letters, digits and hyphens" })
+
 const commonShape = {
-    id: z.string(),
+    id: noteId,
     title: z.string(),
     topics: z.array(z.string()),
     createdAt: noteDateTime,

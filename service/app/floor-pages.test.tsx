@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { guidePcs, precedes, withoutGuidePcAndMaps } from "@/components/ds/__tests__/render"
 import type { Entry } from "@/lib/building/entries"
-import { findFloor, type FloorGroup, type FloorId, type GroupSlug } from "@/lib/building/floors"
+import { findFloor, visibleGroups, type FloorGroup, type FloorId, type GroupSlug } from "@/lib/building/floors"
 import { SOCIAL_LINKS } from "@/lib/constants"
 import { categoryOrder } from "@/lib/skills-meta"
 
@@ -63,6 +63,9 @@ const COUNTS: Record<GroupSlug, number> = {
     histories: 2,
     skills: 7,
     portfolios: 5,
+    // no published notes nor books yet: their doors are hidden
+    notes: 0,
+    books: 0,
 }
 
 // Skills and studies papers sit in a category room (as getEntries makes them); the others in the group's room.
@@ -185,13 +188,14 @@ describe.each(PAGES)("floor page /$id", ({ id, module, file }) => {
     it("shows one door per group with the name, the count or note, and the href below", async () => {
         const main = await renderPage(module)
         const doors = doorsOf(main)
+        const groups = visibleGroups(floor, ENTRIES)
 
-        expect(doors).toHaveLength(floor.groups.length)
+        expect(doors).toHaveLength(groups.length)
         expect(withoutGuidePcAndMaps(main).querySelectorAll("a"), "no other link outside the PC").toHaveLength(
-            floor.groups.length
+            groups.length
         )
         doors.forEach((door, i) => {
-            const group = floor.groups[i]
+            const group = groups[i]
             expect(door.getAttribute("href"), group.slug).toBe(group.url)
             expect(door.textContent, group.slug).toBe(group.name + plateOf(group) + group.url)
         })
@@ -249,5 +253,22 @@ describe("floor page values", () => {
         const doors = doorsOf(main)
         expect(doors.map((door) => door.textContent)).toEqual([`ポートフォリオ${COUNTS.portfolios} 件/3f/portfolios`])
         expect(doors[0].getAttribute("href")).toBe("/3f/portfolios")
+    })
+
+    it.each<[string, Partial<Record<GroupSlug, number>>, string[]]>([
+        ["only notes has papers", { notes: 2 }, ["ノート2 件/3f/notes"]],
+        ["only books has papers", { books: 3 }, ["本棚3 件/3f/books"]],
+        ["both have papers", { notes: 2, books: 3 }, ["ノート2 件/3f/notes", "本棚3 件/3f/books"]],
+    ])("adds the doors of notes and books on 3F separately: %s", async (_, counts, added) => {
+        const papers = (Object.entries(counts) as Array<[GroupSlug, number]>).flatMap(([slug, count]) =>
+            Array.from({ length: count }, (_, i) => entry("3f", slug, i)),
+        )
+        mocks.getEntries.mockResolvedValue([...ENTRIES, ...papers])
+
+        const main = await renderPage(PAGES[3].module)
+        expect(doorsOf(main).map((door) => door.textContent)).toEqual([
+            `ポートフォリオ${COUNTS.portfolios} 件/3f/portfolios`,
+            ...added,
+        ])
     })
 })

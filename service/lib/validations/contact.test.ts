@@ -50,6 +50,56 @@ describe("contactFormSchema", () => {
         }
     })
 
+    describe.each([
+        ["name", "お名前は改行などを含まない1行で入力してください"],
+        ["company", "会社・組織名は改行などを含まない1行で入力してください"],
+    ] as const)("%s は 1 行に限る", (field, message) => {
+        it.each([
+            ["LF", "前\n後"],
+            ["CR", "前\r後"],
+            ["タブ", "前\t後"],
+            ["NUL", "前\u0000後"],
+            ["行区切り U+2028", "前\u2028後"],
+            ["段落区切り U+2029", "前\u2029後"],
+            ["末尾の NUL", "前後\u0000"],
+        ])("%s を含むと弾く", (_label, value) => {
+            const result = contactFormSchema.safeParse({
+                ...validInput,
+                [field]: value,
+            })
+
+            expect(result.success).toBe(false)
+            if (!result.success) {
+                expect(result.error.flatten().fieldErrors[field]).toEqual([message])
+            }
+        })
+
+        it("日本語・英字・空白・記号はそのまま通る", () => {
+            const value = "テスト 利用者　Example & <Co.> 'A'・B-C"
+            const result = contactFormSchema.safeParse({
+                ...validInput,
+                [field]: value,
+            })
+
+            expect(result.success).toBe(true)
+            if (result.success) {
+                expect(result.data[field]).toBe(value)
+            }
+        })
+
+        it("前後の空白と改行は落として通す", () => {
+            const result = contactFormSchema.safeParse({
+                ...validInput,
+                [field]: "\r\n\t 　テスト 利用者　 \n",
+            })
+
+            expect(result.success).toBe(true)
+            if (result.success) {
+                expect(result.data[field]).toBe("テスト 利用者")
+            }
+        })
+    })
+
     it.each(CONTACT_CATEGORIES.map((c) => c.value))(
         "相談種別 %s を受け付ける",
         (category) => {

@@ -137,5 +137,39 @@ describe("Prose", () => {
             expect(root.querySelector("p code")?.textContent).toBe("<u>z</u>")
             expect(root.querySelector("b, i, u"), "b / i / u").toBeNull()
         })
+
+        it("does not show HTML comments and tags as text either", () => {
+            const root = renderProse(
+                '<!--\npublisher: "出版社"\n-->\n\na <b>bold</b> c\n\n<div class="x">y</div>'
+            )
+            const text = root.textContent ?? ""
+            for (const hidden of ["<!--", "-->", "publisher", "出版社", "<b>", "</b>", "<div", "</div>"]) {
+                expect(text, hidden).not.toContain(hidden)
+            }
+            expect(root.querySelector("p")?.textContent).toBe("a bold c")
+        })
+
+        it("keeps tags and comments inside every kind of code, escaped tags and autolinks", () => {
+            const html = "<div>\n<!-- c -->"
+            const root = renderProse(
+                [
+                    `\`\`\`\n${html}\n\`\`\``,
+                    `~~~\n${html}\n~~~`,
+                    "    <div>\n    <!-- c -->",
+                    "`<div>` `<!-- c -->`",
+                    "\\<div>",
+                    "<https://example.com>",
+                ].join("\n\n")
+            )
+            expect(codeBlockCodes()).toEqual([html, html, html])
+            expect(Array.from(root.querySelectorAll("p code")).map((code) => code.textContent)).toEqual([
+                "<div>",
+                "<!-- c -->",
+            ])
+            expect(Array.from(root.querySelectorAll("p")).map((p) => p.textContent)).toContain("<div>")
+            const link = root.querySelector("a")
+            expect(link?.textContent).toBe("https://example.com")
+            expect(link?.getAttribute("href")).toBe("https://example.com")
+        })
     })
 })

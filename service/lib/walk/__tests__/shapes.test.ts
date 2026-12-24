@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from "vitest"
 import { parseColorTokens, readSpec } from "@/lib/__tests__/design-system-spec"
 import { getEntries } from "@/lib/building/entries"
 import { FLOORS, findFloor, type FloorId } from "@/lib/building/floors"
-import { layoutFloor, type Rect } from "@/lib/building/layout"
+import { layoutFloor, type LayoutEntry, type Rect } from "@/lib/building/layout"
 import { buildFurniture, type Facing, type Furniture, type FurnitureKind } from "@/lib/walk/furniture"
 import { buildModel, type Box, type ColorToken } from "@/lib/walk/model"
 import { buildProps, type Prop, type PropKind } from "@/lib/walk/props"
 import { itemBoxes, propLabels } from "@/lib/walk/shapes"
 import { buildWorld } from "@/lib/walk/world"
+import { categoryOrder } from "@/lib/skills-meta"
 
 /**
  * itemBoxes / propLabels contract tests. Reference: order.md AC-1〜AC-5, Issue #412
@@ -62,6 +63,9 @@ const allProps = async (kind: PropKind): Promise<Prop[]> => {
     expect(props).not.toEqual([])
     return props
 }
+// 物の種類の名前の札。ほかの物の札は、物の名前をそのまま出す
+const KIND_LABELS: Partial<Record<PropKind, string>> = { bookshelf: "本棚", reception: "受付", board: "案内板" }
+
 const drawnByModel = ({ kind }: Prop): boolean => kind === "stairs" || kind === "entrance"
 
 const topOf = (box: Box): number => box.bottom + box.height
@@ -210,11 +214,10 @@ describe("the lodge with its props and furniture", () => {
 
     it.each(FLOOR_IDS)("puts one label over each prop of %s without repeating the names of the rooms", async (id) => {
         const { layout, props } = await setUp(id)
-        const texts: Partial<Record<PropKind, string>> = { bookshelf: "本棚", reception: "受付", board: "案内板" }
         const labels = propLabels(props)
         expect(labels.map(({ text, position }) => ({ text, position }))).toEqual(
             props.map(({ kind, name, rect: { x, y, w, h } }) => ({
-                text: texts[kind] ?? name,
+                text: KIND_LABELS[kind] ?? name,
                 // 階段は廊下に近い側の端
                 position: { x: x + w / 2, y: kind === "stairs" ? y + h : y + h / 2 },
             }))
@@ -223,6 +226,24 @@ describe("the lodge with its props and furniture", () => {
         props.forEach((prop, i) => {
             expect(labels[i].altitude, prop.id).toBeGreaterThan(Math.max(0, ...itemBoxes([prop], []).map(topOf)))
         })
+    })
+
+    // 紙が 0 件で出ていない分類（ノート・本）や分野も、紙が置かれたときに重ならないように、全部の部屋を作って調べる
+    it.each(FLOOR_IDS)("never gives a room of %s the name of a kind of prop, whichever groups have papers", async (id) => {
+        const { groups } = findFloor(id)
+        const entries: LayoutEntry[] =
+            id === "rf"
+                ? (await getEntries()).filter((entry) => entry.floor === id)
+                : groups.flatMap(({ slug, roomName }) =>
+                      (roomName === null ? categoryOrder : [slug]).map((room) => ({
+                          path: `~/${id}/${slug}/${room}/paper.md`, floor: id, group: slug, room, title: room,
+                      }))
+                  )
+        const { rooms } = layoutFloor(findFloor(id), entries)
+        expect(rooms).toHaveLength(entries.length)
+        expect(rooms).not.toEqual([])
+        expect(new Set(rooms.flatMap(({ group }) => group ?? []))).toEqual(new Set(groups.map(({ slug }) => slug)))
+        expect(rooms.map(({ name }) => name).filter((name) => Object.values(KIND_LABELS).includes(name))).toEqual([])
     })
 
     it("does not modify its input and returns the same result", async () => {

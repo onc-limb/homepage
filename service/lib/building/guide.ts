@@ -8,7 +8,7 @@
 
 import { SOCIAL_LINKS } from "../constants"
 import { categoryLabels, type SkillCategory } from "../skills-meta"
-import { FLOORS, findFloor, findGroup, type FloorGroup, type FloorId, type GroupSlug } from "./floors"
+import { FLOORS, findFloor, findGroup, visibleGroups, type FloorGroup, type FloorId, type GroupSlug } from "./floors"
 import { roomIdOf, type FloorLayout } from "./layout"
 import type { SearchResult } from "./searches"
 
@@ -131,7 +131,7 @@ export function buildGuideFloorData(layout: FloorLayout, entries: readonly Guide
     const floor = findFloor(layout.floor)
     return {
         floor: floor.id,
-        groups: floor.groups.map((group) => ({
+        groups: visibleGroups(floor, entries).map((group) => ({
             title: group.name,
             line: groupLine(group, entries.filter((entry) => entry.group === group.slug).length),
         })),

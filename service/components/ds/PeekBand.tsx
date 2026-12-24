@@ -1,4 +1,4 @@
-import { FLOORS, findFloor, findGroup, floorTitle, type FloorId, type GroupSlug } from "@/lib/building/floors"
+import { FLOORS, findFloor, findGroup, floorTitle, visibleGroups, type FloorId, type GroupSlug } from "@/lib/building/floors"
 import type { FloorLayout } from "@/lib/building/layout"
 import { categoryLabels, type SkillCategory } from "@/lib/skills-meta"
 
@@ -60,7 +60,8 @@ export function PeekBand({ floor: floorId, group: slug, layout, room, title }: P
     if (room === undefined) {
         selected = layout.rooms.filter((r) => r.group === slug).map((r) => r.id)
         place = [floorTitle(floor), group.name]
-        doors = [back, ...floor.groups.filter((g) => g.slug !== slug).map((g) => ({ label: g.name, href: g.url }))]
+        const others = visibleGroups(floor, layout.rooms).filter((g) => g.slug !== slug)
+        doors = [back, ...others.map((g) => ({ label: g.name, href: g.url }))]
     } else {
         const found = layout.rooms.find((r) => r.id === room)
         if (!found) throw new PeekBandInputError(`Room is not on floor ${floorId}: ${room}`)
