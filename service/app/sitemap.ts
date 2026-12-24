@@ -1,6 +1,8 @@
 import { MetadataRoute } from "next"
 import { getEntries } from "@/lib/building/entries"
 import { FLOORS, findGroup, visibleGroups } from "@/lib/building/floors"
+import { getBookNotes, getThoughtNotes } from "@/lib/notes"
+import { noteHref } from "@/lib/notes-meta"
 import { getProjects, listProjects, projectHref } from "@/lib/portfolio"
 import { getSkills } from "@/lib/skills"
 import { hasSkillDetail, skillHref } from "@/lib/skills-meta"
@@ -85,6 +87,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.8,
     }))
 
+    // ノートと本の詳細ページ
+    const notePages: MetadataRoute.Sitemap = [...getThoughtNotes(), ...getBookNotes()].map((note) => ({
+        url: `${baseUrl}${noteHref(note)}`,
+        lastModified: new Date(note.updatedAt),
+        changeFrequency: "monthly" as const,
+        priority: 0.8,
+    }))
+
     // スキル詳細ページ
     const skillPages: MetadataRoute.Sitemap = getSkills().filter(hasSkillDetail).map((skill) => ({
         url: `${baseUrl}${skillHref(skill)}`,
@@ -92,5 +102,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.8,
     }))
 
-    return [...staticPages, ...portfolioPages, ...skillPages]
+    return [...staticPages, ...portfolioPages, ...notePages, ...skillPages]
 }

@@ -1,6 +1,7 @@
 ---
 # 本（book）の雛形。service/docs/notes/books/<id>.md に置く
 # 知らない鍵は失敗になる。isbn・officialUrl・readAt は任意
+# 本文の生の HTML（タグとコメント）は画面に出ない。< を含む語（例: List<String>）は ` で囲む
 id: book-id                          # ファイル名（.md を除く）と同じにする（英数字とハイフン）
 title: 本のタイトル
 kind: book                           # 置き場 books/ と合わせる

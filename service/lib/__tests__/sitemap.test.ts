@@ -189,15 +189,29 @@ describe("sitemap", () => {
         const BOOKS = [bookSource({ id: "a-book", author: "著者", updatedAt: "2026-07-01T00:00:00+09:00" })]
 
         it.each([
-            ["only notes has published ones", THOUGHTS, ["/3f/notes"]],
-            ["only books has published ones", BOOKS, ["/3f/books"]],
-            ["both have published ones", [...THOUGHTS, ...BOOKS], ["/3f/notes", "/3f/books"]],
+            ["only notes has published ones", THOUGHTS, ["/3f/notes", "/3f/notes/newer", "/3f/notes/older"]],
+            ["only books has published ones", BOOKS, ["/3f/books", "/3f/books/a-book"]],
+            [
+                "both have published ones",
+                [...THOUGHTS, ...BOOKS],
+                ["/3f/notes", "/3f/books", "/3f/notes/newer", "/3f/notes/older", "/3f/books/a-book"],
+            ],
+            [
+                "both have published and unpublished ones",
+                [
+                    ...THOUGHTS,
+                    thoughtSource({ id: "draft", publish: false }),
+                    ...BOOKS,
+                    bookSource({ id: "draft-book", author: "著者", publish: false }),
+                ],
+                ["/3f/notes", "/3f/books", "/3f/notes/newer", "/3f/notes/older", "/3f/books/a-book"],
+            ],
             [
                 "both have only unpublished ones",
                 [thoughtSource({ id: "draft", publish: false }), bookSource({ id: "draft", author: "著者", publish: false })],
                 [],
             ],
-        ])("adds only the list pages with papers, without detail pages: %s", async (_, sources, added) => {
+        ])("adds only the list pages with papers and the detail pages of the published papers: %s", async (_, sources, added) => {
             const before = (await sitemap()).map((entry) => new URL(entry.url).pathname)
             notes.sources = sources
             const after = (await sitemap()).map((entry) => new URL(entry.url).pathname)
@@ -212,6 +226,15 @@ describe("sitemap", () => {
 
             expect(byUrl.get("https://onc-limb.com/3f/notes")?.lastModified).toEqual(new Date("2026-06-01T00:00:00+09:00"))
             expect(byUrl.get("https://onc-limb.com/3f/books")?.lastModified).toEqual(new Date("2026-07-01T00:00:00+09:00"))
+        })
+
+        it("uses the updatedAt of each paper as the timestamp of its detail page", async () => {
+            notes.sources = [...THOUGHTS, ...BOOKS]
+            const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry]))
+
+            expect(byUrl.get("https://onc-limb.com/3f/notes/older")?.lastModified).toEqual(new Date("2026-05-01T00:00:00+09:00"))
+            expect(byUrl.get("https://onc-limb.com/3f/notes/newer")?.lastModified).toEqual(new Date("2026-06-01T00:00:00+09:00"))
+            expect(byUrl.get("https://onc-limb.com/3f/books/a-book")?.lastModified).toEqual(new Date("2026-07-01T00:00:00+09:00"))
         })
     })
 
